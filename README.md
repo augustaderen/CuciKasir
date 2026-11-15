@@ -1,66 +1,98 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# CuciKasir (Sistem Kasir & Operasional Laundry)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+CuciKasir adalah backend sistem POS (Point of Sale) dan manajemen operasional laundry terpadu berbasis **Laravel 11** dan **RESTful API** dengan autentikasi **JWT (JSON Web Token)**. Sistem ini dirancang untuk menangani alur transaksi laundry mulai dari penerimaan pakaian di kasir, monitoring proses cuci di bagian produksi/antrean, hingga pengantaran oleh kurir dan laporan keuangan untuk admin.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## 🚀 Fitur Utama
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### 1. Autentikasi & Multi-Role (RBAC)
+Mendukung 4 level hak akses pengguna:
+- **Admin**: Akses penuh ke dashboard analitik omzet harian/bulanan, manajemen pengguna/karyawan, serta pengelolaan master data kategori dan layanan/produk.
+- **Kasir**: Melakukan transaksi kasir (POS), lookup data pelanggan (didukung caching), perhitungan otomatis diskon/promo di server, pembuatan invoice, dan penerimaan order.
+- **Antrean / Bagian Cuci**: Pelacakan status pengerjaan cucian (*waiting* ➔ *washing* ➔ *drying* ➔ *ironing* ➔ *ready*) lengkap dengan monitoring deadline pengerjaan.
+- **Kurir**: Pengambilan tugas antar/jemput cucian, rincian alamat pelanggan, konfirmasi status pengiriman (*delivered*), serta riwayat logistik.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### 2. POS Laundry & Perhitungan Otomatis
+- Kalkulasi total belanja, diskon, dan pajak dilakukan secara aman di sisi server (*server-side calculation*).
+- Pembuatan nomor invoice otomatis dan pelacakan status pembayaran (*unpaid*, *paid*).
 
-## Learning Laravel
+### 3. Monitoring Antrean & Produksi
+- Board antrean pesanan untuk memantau beban cucian yang sedang diproses.
+- Notifikasi pembaruan status pengerjaan yang terhubung dengan template WhatsApp.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+### 4. Manajemen Kurir & Logistik
+- Antrean pesanan siap antar (*ready for delivery*).
+- Fitur klaim tugas antar mandiri oleh kurir atau penugasan langsung oleh kasir.
+- Pencatatan bukti & koordinasi pengiriman.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+---
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## 🛠️ Tech Stack
 
-## Laravel Sponsors
+- **Framework**: PHP 8.2+ / Laravel 11
+- **Authentication**: `tymon/jwt-auth` (Stateless Token-based Auth)
+- **Database**: MySQL / PostgreSQL / SQLite
+- **Testing**: PHPUnit / Laravel Test Suite
+- **Integration**: WhatsApp Notification Service Ready
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+---
 
-### Premium Partners
+## 📂 Struktur Endpoint Utama (API)
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+| Kategori | Method | Endpoint | Akses Role | Keterangan |
+|---|---|---|---|---|
+| **Auth** | `POST` | `/api/auth/login` | Public | Login pengguna & perolehan token JWT |
+| | `GET` | `/api/auth/me` | Authenticated | Profil pengguna yang sedang login |
+| | `POST` | `/api/auth/logout` | Authenticated | Invalidate token |
+| **Katalog** | `GET` | `/api/products` | Authenticated | Daftar layanan cuci / produk |
+| | `GET` | `/api/categories` | Authenticated | Daftar kategori cucian |
+| **Kasir (POS)** | `GET` | `/api/customers/lookup` | `admin`, `kasir` | Pencarian data pelanggan cepat |
+| | `POST` | `/api/pos/checkout` | `admin`, `kasir` | Transaksi pembayaran & pembuatan order |
+| **Antrean** | `GET` | `/api/queue` | `admin`, `kasir` | Monitoring antrean cucian aktif |
+| | `PATCH` | `/api/orders/{id}/status`| `admin`, `kasir` | Update progres pengerjaan cucian |
+| **Kurir** | `GET` | `/api/courier/dashboard`| `admin`, `kurir` | Ringkasan tugas kurir |
+| | `GET` | `/api/courier/available`| `admin`, `kurir` | Daftar cucian siap diantar |
+| | `POST` | `/api/courier/claim/{id}`| `admin`, `kurir`| Kurir mengambil penugasan antar |
+| | `POST` | `/api/courier/deliver/{id}`| `admin`, `kurir`| Konfirmasi cucian selesai diantar |
+| **Admin** | `GET` | `/api/admin/dashboard` | `admin` | Statistik omzet & performa toko |
+| | `POST` | `/api/admin/users` | `admin` | Manajemen akun staf/karyawan |
+| | `POST` | `/api/admin/products` | `admin` | Tambah menu/layanan laundry baru |
 
-## Contributing
+---
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## ⚙️ Panduan Menjalankan Proyek
 
-## Code of Conduct
+1. **Clone & Masuk ke Folder Proyek**:
+   ```bash
+   git clone <repository-url>
+   cd Cuci_Kasir
+   ```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+2. **Install Dependensi Composer**:
+   ```bash
+   composer install
+   ```
 
-## Security Vulnerabilities
+3. **Salin File Environment**:
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   php artisan jwt:secret
+   ```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+4. **Konfigurasi Database & Jalankan Migrasi**:
+   Sesuaikan kredensial database di file `.env`, lalu jalankan:
+   ```bash
+   php artisan migrate --seed
+   ```
 
-## License
+5. **Jalankan Pengujian (Testing)**:
+   ```bash
+   php artisan test
+   ```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+6. **Jalankan Server Lokal**:
+   ```bash
+   php artisan serve
+   ```
