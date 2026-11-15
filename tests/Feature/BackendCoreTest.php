@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+use App\Models\User;
+use App\Models\Product;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+class BackendCoreTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
+    public function test_login_and_jwt_generation()
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'email' => 'admin@cahayalaundry.com',
+            'password' => 'password123',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'success',
+                'access_token',
+                'token_type',
+                'expires_in',
+                'user' => ['id', 'name', 'email', 'role'],
+            ]);
+    }
+
+    public function test_role_based_access_control()
+    {
+        // Login as Courier
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => 'kurir@cahayalaundry.com',
+            'password' => 'password123',
+        ]);
+        $token = $loginRes->json('access_token');
+
+        // Courier should be FORBIDDEN (403) from accessing admin routes
+        $adminRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/admin/users');
+
+        $adminRes->assertStatus(403);
+
+        // Courier should be ALLOWED on courier routes
+        $courierRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/courier/dashboard');
+
+        $courierRes->assertStatus(200);
+    }
+
+    public function test_pos_checkout_calculation_on_backend()
+    {
+        // Login as Kasir
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => 'kasir@cahayalaundry.com',
+            'password' => 'password123',
+        ]);
+        $token = $loginRes->json('access_token');
+
+        $product = Product::first();
+
+        $checkoutData = [
+            'customer_name' => 'Budi Santoso',
+            'customer_phone' => '081299998888',
+            'customer_address' => 'Jl. Slamet Riyadi No. 12, Solo',
+            'delivery_type' => 'antar_jemput',
+            'latitude' => -7.5600,
+            'longitude' => 110.8200,
+            'service_type' => 'express',
+            'payment_status' => 'belum_lunas',
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'quantity' => 2.50, // 2.5 kg decimal
+                ]
+            ],
+        ];
+
+        $res = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/pos/checkout', $checkoutData);
+
+        $res->assertStatus(201);
+
+        $order = $res->json('data');
+        $expectedSubtotal = round(2.50 * (float)$product->price, 2);
+        $expectedSurcharge = round($expectedSubtotal * 0.5, 2);
+        $expectedDelivery = 10000.00;
+        $expectedTotal = $expectedSubtotal + $expectedSurcharge + $expectedDelivery;
+
+        $this->assertEquals($expectedSubtotal, (float)$order['subtotal']);
+        $this->assertEquals($expectedSurcharge, (float)$order['express_surcharge']);
+        $this->assertEquals($expectedDelivery, (float)$order['delivery_fee']);
+        $this->assertEquals($expectedTotal, (float)$order['total_amount']);
+
+        // Verify Customer Lookup immediately finds Budi without separate customer table
+        $lookupRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/customers/lookup?phone=081299998888');
+
+        $lookupRes->assertStatus(200)
+            ->assertJsonPath('data.customer_name', 'Budi Santoso');
+    }
+}

@@ -1,0 +1,197 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\OrderItem;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Validator;
+
+class POSController extends Controller
+{
+    /**
+     * Customer Lookup with Caching based on Phone Number
+     * Does not use separate customer table (reads latest info from orders table)
+     */
+    public function lookupCustomer(Request $request)
+    {
+        $phone = preg_replace('/[^0-9]/', '', $request->query('phone', ''));
+
+        if (strlen($phone) < 8) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Masukkan nomor telepon minimal 8 digit',
+            ], 422);
+        }
+
+        // Cache for 10 minutes to reduce database queries (SOW Requirement)
+        $cacheKey = "customer_lookup_{$phone}";
+
+        $customerData = Cache::remember($cacheKey, 600, function () use ($phone) {
+            $latestOrder = Order::where('customer_phone', $phone)
+                ->orderBy('id', 'desc')
+                ->first();
+
+            if (!$latestOrder) {
+                return null;
+            }
+
+            return [
+                'customer_name' => $latestOrder->customer_name,
+                'customer_phone' => $latestOrder->customer_phone,
+                'customer_address' => $latestOrder->customer_address,
+                'latitude' => $latestOrder->latitude,
+                'longitude' => $latestOrder->longitude,
+                'last_order_at' => $latestOrder->created_at->toIso8601String(),
+                'total_orders' => Order::where('customer_phone', $phone)->count(),
+            ];
+        });
+
+        if (!$customerData) {
+            return response()->json([
+                'success' => true,
+                'found' => false,
+                'message' => 'Pelanggan baru (belum pernah bertransaksi)',
+                'data' => null,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'found' => true,
+            'message' => 'Data pelanggan ditemukan',
+            'data' => $customerData,
+        ]);
+    }
+
+    /**
+     * Calculate and Checkout Order
+     * All price calculations & deadlines are performed STRICTLY ON BACKEND
+     */
+    public function checkout(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'customer_name' => 'required|string|max:100',
+            'customer_phone' => 'required|string|max:20',
+            'customer_address' => 'nullable|string',
+            'delivery_type' => 'required|in:ambil_sendiri,antar_jemput',
+            'latitude' => 'nullable|numeric',
+            'longitude' => 'nullable|numeric',
+            'delivery_notes' => 'nullable|string',
+            'service_type' => 'required|in:reguler,express',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0.01',
+            'items.*.item_notes' => 'nullable|string',
+            'payment_status' => 'required|in:belum_lunas,lunas',
+            // Option to adjust regular hours between 48-96h, default 72h
+            'estimated_hours' => 'nullable|integer|between:48,96',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validasi transaksi gagal',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            // 1. Calculate Items & Subtotal on Backend
+            $subtotal = 0;
+            $orderItemsData = [];
+
+            foreach ($request->items as $item) {
+                $product = Product::findOrFail($item['product_id']);
+                $qty = round((float) $item['quantity'], 2); // 2 decimal digits
+                $itemSubtotal = round($qty * (float) $product->price, 2);
+
+                $subtotal += $itemSubtotal;
+                $orderItemsData[] = [
+                    'product_id' => $product->id,
+                    'quantity' => $qty,
+                    'unit_price' => $product->price,
+                    'subtotal' => $itemSubtotal,
+                    'item_notes' => $item['item_notes'] ?? null,
+                ];
+            }
+
+            // 2. Surcharges & Fees
+            // Express service surcharge (e.g., 50% extra or flat configurable)
+            $expressSurcharge = ($request->service_type === 'express') ? round($subtotal * 0.5, 2) : 0;
+            
+            // Delivery fee (e.g. flat 10000 if antar_jemput, or 0 if ambil_sendiri)
+            $deliveryFee = ($request->delivery_type === 'antar_jemput') ? 10000.00 : 0.00;
+
+            $totalAmount = $subtotal + $expressSurcharge + $deliveryFee;
+
+            // 3. Calculate Deadline strictly on backend
+            // Express: 24 hours. Reguler: default 72 hours (or customizable 48-96h)
+            $now = Carbon::now();
+            if ($request->service_type === 'express') {
+                $deadlineAt = (clone $now)->addHours(24);
+            } else {
+                $hours = $request->input('estimated_hours', 72);
+                $deadlineAt = (clone $now)->addHours($hours);
+            }
+
+            // 4. Generate Unique Invoice Number (e.g., INV-20261115-0001)
+            $datePrefix = $now->format('Ymd');
+            $dailyCount = Order::whereDate('created_at', $now->toDateString())->count() + 1;
+            $invoiceNumber = sprintf('INV-%s-%04d', $datePrefix, $dailyCount);
+
+            // 5. Create Order
+            $order = Order::create([
+                'invoice_number' => $invoiceNumber,
+                'user_id' => auth('api')->id(),
+                'courier_id' => null, // Courier will be assigned later or by queue
+                'customer_name' => trim($request->customer_name),
+                'customer_phone' => preg_replace('/[^0-9]/', '', $request->customer_phone),
+                'customer_address' => $request->customer_address,
+                'delivery_type' => $request->delivery_type,
+                'latitude' => $request->latitude,
+                'longitude' => $request->longitude,
+                'delivery_notes' => $request->delivery_notes,
+                'service_type' => $request->service_type,
+                'status' => 'antrean',
+                'deadline_at' => $deadlineAt,
+                'subtotal' => $subtotal,
+                'express_surcharge' => $expressSurcharge,
+                'delivery_fee' => $deliveryFee,
+                'total_amount' => $totalAmount,
+                'payment_status' => $request->payment_status,
+            ]);
+
+            // 6. Save Items
+            foreach ($orderItemsData as $itemData) {
+                $order->items()->create($itemData);
+            }
+
+            // Invalidate/refresh customer lookup cache
+            Cache::forget("customer_lookup_{$order->customer_phone}");
+
+            DB::commit();
+
+            // Load relations for response
+            $order->load(['items.product', 'user']);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Transaksi kasir berhasil disimpan',
+                'data' => $order,
+            ], 201);
+
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses transaksi: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+}
