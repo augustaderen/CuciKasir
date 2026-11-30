@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class POSController extends Controller
 {
@@ -193,5 +194,33 @@ class POSController extends Controller
                 'message' => 'Gagal memproses transaksi: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Cetak dan Unduh Nota Transaksi Format PDF (RF-01.17, UC-04)
+     * Format thermal kasir 80mm
+     */
+    public function downloadReceipt(Request $request, $id)
+    {
+        $order = Order::with(['items.product', 'user'])->find($id);
+
+        if (!$order) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan dengan ID tersebut tidak ditemukan.',
+            ], 404);
+        }
+
+        $pdf = Pdf::loadView('receipts.thermal', compact('order'))
+            ->setPaper([0, 0, 226.77, 600], 'portrait'); // ~80mm width standard thermal roll
+
+        $filename = "Nota-{$order->invoice_number}.pdf";
+
+        // If stream requested, display inline in browser/iframe, otherwise download
+        if ($request->query('mode') === 'stream') {
+            return $pdf->stream($filename);
+        }
+
+        return $pdf->download($filename);
     }
 }

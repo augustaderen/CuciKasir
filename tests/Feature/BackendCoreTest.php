@@ -106,5 +106,23 @@ class BackendCoreTest extends TestCase
 
         $lookupRes->assertStatus(200)
             ->assertJsonPath('data.customer_name', 'Budi Santoso');
+
+        // Test Download / Stream Receipt PDF (RF-01.17, UC-04)
+        $receiptRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->get('/api/orders/' . $order['id'] . '/receipt');
+
+        $receiptRes->assertStatus(200);
+        $this->assertEquals('application/pdf', $receiptRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment;', $receiptRes->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Nota-', $receiptRes->headers->get('Content-Disposition'));
+
+        // Test Stream Receipt PDF (Preview Modal)
+        $streamRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->get('/api/orders/' . $order['id'] . '/receipt?mode=stream');
+
+        $streamRes->assertStatus(200);
+        $this->assertEquals('application/pdf', $streamRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('inline;', $streamRes->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Nota-', $streamRes->headers->get('Content-Disposition'));
     }
 }
