@@ -33,6 +33,7 @@ Route::middleware(['auth:api'])->group(function () {
         
         // Checkout & Transactions
         Route::post('pos/checkout', [POSController::class, 'checkout']);
+        Route::get('orders/{id}/receipt', [POSController::class, 'downloadReceipt']);
         
         // Queue Board & Deadline Monitoring
         Route::get('queue', [QueueController::class, 'index']);
