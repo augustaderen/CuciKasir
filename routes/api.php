@@ -63,5 +63,8 @@ Route::middleware(['auth:api'])->group(function () {
         
         Route::post('categories', [AdminController::class, 'createCategory']);
         Route::post('products', [AdminController::class, 'createProduct']);
+
+        Route::get('settings', [AdminController::class, 'getSettings']);
+        Route::put('settings', [AdminController::class, 'updateSettings']);
     });
 });

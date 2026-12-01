@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\OutletSetting;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -83,6 +84,18 @@ class DatabaseSeeder extends Seeder
             'name' => 'Parfum Laundry Botol 250ml',
             'price' => 15000,
             'unit' => 'pcs',
+        ]);
+
+        // 4. Default Outlet Settings
+        OutletSetting::create([
+            'outlet_name' => 'Cahaya Laundry',
+            'outlet_address' => 'Jl. Surya Utama No. 45, Jebres, Surakarta',
+            'outlet_phone' => '081234567890',
+            'receipt_footer' => 'Klaim cucian maksimal 3 hari sejak nota diterbitkan dengan membawa struk fisik/digital ini.',
+            'delivery_enabled' => true,
+            'max_delivery_radius_km' => 5.00,
+            'default_courier_wa' => '081234567892',
+            'operational_hours' => '07:00 - 21:00 WIB',
         ]);
     }
 }

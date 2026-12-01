@@ -140,4 +140,30 @@ class BackendCoreTest extends TestCase
         $this->assertStringStartsWith('https://www.google.com/maps/dir/?api=1&destination=-7.56,110.82', $dispatchRes->json('data.maps_url'));
         $this->assertStringContainsString($order['invoice_number'], $dispatchRes->json('data.message_text'));
     }
+
+    public function test_admin_can_get_and_update_outlet_settings()
+    {
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => 'admin@cahayalaundry.com',
+            'password' => 'password123',
+        ]);
+        $token = $loginRes->json('access_token');
+
+        $getRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/admin/settings');
+
+        $getRes->assertStatus(200)
+            ->assertJsonPath('data.outlet_name', 'Cahaya Laundry');
+
+        $putRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->putJson('/api/admin/settings', [
+                'max_delivery_radius_km' => 8.5,
+                'default_courier_wa' => '081200001111',
+                'delivery_enabled' => true,
+            ]);
+
+        $putRes->assertStatus(200)
+            ->assertJsonPath('data.max_delivery_radius_km', 8.5)
+            ->assertJsonPath('data.default_courier_wa', '081200001111');
+    }
 }
