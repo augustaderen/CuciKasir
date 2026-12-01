@@ -36,24 +36,24 @@ class BackendCoreTest extends TestCase
 
     public function test_role_based_access_control()
     {
-        // Login as Courier
+        // Login as Kasir (2-Role Login: Admin & Kasir)
         $loginRes = $this->postJson('/api/auth/login', [
-            'email' => 'kurir@cahayalaundry.com',
+            'email' => 'kasir@cahayalaundry.com',
             'password' => 'password123',
         ]);
         $token = $loginRes->json('access_token');
 
-        // Courier should be FORBIDDEN (403) from accessing admin routes
+        // Kasir should be FORBIDDEN (403) from accessing admin routes
         $adminRes = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/admin/users');
 
         $adminRes->assertStatus(403);
 
-        // Courier should be ALLOWED on courier routes
-        $courierRes = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/courier/dashboard');
+        // Kasir should be ALLOWED on services and orders routes
+        $servicesRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/services');
 
-        $courierRes->assertStatus(200);
+        $servicesRes->assertStatus(200);
     }
 
     public function test_pos_checkout_calculation_on_backend()
@@ -127,14 +127,15 @@ class BackendCoreTest extends TestCase
 
         // Test WhatsApp Click-to-Chat & Google Maps Dispatch URL (RF-05, UC-05)
         $dispatchRes = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/deliveries/' . $order['id'] . '/whatsapp-dispatch');
+            ->postJson('/api/deliveries/' . $order['id'] . '/whatsapp-dispatch');
 
         $dispatchRes->assertStatus(200)
             ->assertJsonStructure([
                 'success',
                 'message',
-                'data' => ['whatsapp_url', 'maps_url', 'message_text'],
-            ]);
+                'data' => ['whatsapp_url', 'maps_url', 'message_text', 'order_status'],
+            ])
+            ->assertJsonPath('data.order_status', 'diantar');
 
         $this->assertStringStartsWith('https://api.whatsapp.com/send?phone=62', $dispatchRes->json('data.whatsapp_url'));
         $this->assertStringStartsWith('https://www.google.com/maps/dir/?api=1&destination=-7.56,110.82', $dispatchRes->json('data.maps_url'));
