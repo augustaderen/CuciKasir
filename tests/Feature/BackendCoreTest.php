@@ -124,5 +124,20 @@ class BackendCoreTest extends TestCase
         $this->assertEquals('application/pdf', $streamRes->headers->get('Content-Type'));
         $this->assertStringContainsString('inline;', $streamRes->headers->get('Content-Disposition'));
         $this->assertStringContainsString('Nota-', $streamRes->headers->get('Content-Disposition'));
+
+        // Test WhatsApp Click-to-Chat & Google Maps Dispatch URL (RF-05, UC-05)
+        $dispatchRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/deliveries/' . $order['id'] . '/whatsapp-dispatch');
+
+        $dispatchRes->assertStatus(200)
+            ->assertJsonStructure([
+                'success',
+                'message',
+                'data' => ['whatsapp_url', 'maps_url', 'message_text'],
+            ]);
+
+        $this->assertStringStartsWith('https://api.whatsapp.com/send?phone=62', $dispatchRes->json('data.whatsapp_url'));
+        $this->assertStringStartsWith('https://www.google.com/maps/dir/?api=1&destination=-7.56,110.82', $dispatchRes->json('data.maps_url'));
+        $this->assertStringContainsString($order['invoice_number'], $dispatchRes->json('data.message_text'));
     }
 }

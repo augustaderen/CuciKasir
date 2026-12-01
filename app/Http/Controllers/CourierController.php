@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Services\WhatsAppMapsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -138,6 +139,40 @@ class CourierController extends Controller
             'success' => true,
             'message' => 'Pesanan berhasil diserahkan dan diselesaikan',
             'data' => $order,
+        ]);
+    }
+
+    /**
+     * Generate WhatsApp Click-to-Chat & Google Maps URL for Courier Dispatch (RF-05, UC-05)
+     */
+    public function dispatchWhatsApp(Request $request, $id)
+    {
+        $order = Order::with('courier')->find($id);
+
+        if (!$order) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan tidak ditemukan.',
+            ], 404);
+        }
+
+        $courierPhone = $request->query('courier_phone')
+            ?? $order->courier?->phone
+            ?? User::where('role', 'kurir')->whereNotNull('phone')->value('phone');
+
+        if (!$courierPhone) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp kurir belum terkonfigurasi.',
+            ], 422);
+        }
+
+        $payload = WhatsAppMapsService::generateCourierDispatchUrl($order, $courierPhone);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'URL dispatch WhatsApp & Google Maps berhasil dibuat',
+            'data' => $payload,
         ]);
     }
 }
