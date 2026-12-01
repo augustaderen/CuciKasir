@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Order;
+use App\Models\OutletSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -117,5 +118,44 @@ class AdminController extends Controller
 
         $product = Product::create($request->only('category_id', 'name', 'price', 'unit'));
         return response()->json(['success' => true, 'message' => 'Produk berhasil ditambahkan', 'data' => $product], 201);
+    }
+
+    /**
+     * Outlet Settings & Delivery Policy Management (RF-02.08, RF-02.12)
+     */
+    public function getSettings()
+    {
+        $settings = OutletSetting::first();
+        return response()->json([
+            'success' => true,
+            'data' => $settings,
+        ]);
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'outlet_name' => 'sometimes|required|string|max:100',
+            'outlet_address' => 'nullable|string',
+            'outlet_phone' => 'nullable|string|max:30',
+            'receipt_footer' => 'nullable|string',
+            'delivery_enabled' => 'sometimes|boolean',
+            'max_delivery_radius_km' => 'sometimes|numeric|min:0|max:100',
+            'default_courier_wa' => 'nullable|string|max:30',
+            'operational_hours' => 'nullable|string|max:100',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        $settings = OutletSetting::firstOrCreate([], ['outlet_name' => 'Cahaya Laundry']);
+        $settings->update($validator->validated());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengaturan outlet berhasil diperbarui',
+            'data' => $settings,
+        ]);
     }
 }
