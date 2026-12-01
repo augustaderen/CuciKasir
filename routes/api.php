@@ -41,6 +41,7 @@ Route::middleware(['auth:api'])->group(function () {
         
         // Kasir assigns delivery to courier
         Route::post('deliveries/{id}/assign', [CourierController::class, 'claimOrAssign']);
+        Route::get('deliveries/{id}/whatsapp-dispatch', [CourierController::class, 'dispatchWhatsApp']);
     });
 
     // Kurir Scope (Courier Management & Delivery Maps)
