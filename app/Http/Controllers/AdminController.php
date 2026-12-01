@@ -62,7 +62,7 @@ class AdminController extends Controller
             'email' => 'required|email|unique:users,email',
             'phone' => 'nullable|string|max:20',
             'password' => 'required|string|min:6',
-            'role' => 'required|in:admin,kasir,kurir',
+            'role' => 'required|in:admin,kasir',
         ]);
 
         if ($validator->fails()) {
@@ -157,5 +157,70 @@ class AdminController extends Controller
             'message' => 'Pengaturan outlet berhasil diperbarui',
             'data' => $settings,
         ]);
+    }
+
+    public function updateUser(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+
+        $validator = Validator::make($request->all(), [
+            'name' => 'sometimes|required|string|max:100',
+            'phone' => 'nullable|string|max:20',
+            'password' => 'nullable|string|min:6',
+            'role' => 'sometimes|in:admin,kasir',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        $data = $validator->validated();
+        if (!empty($data['password'])) {
+            $data['password'] = Hash::make($data['password']);
+        } else {
+            unset($data['password']);
+        }
+
+        $user->update($data);
+
+        return response()->json(['success' => true, 'message' => 'Akun pengguna diperbarui', 'data' => $user]);
+    }
+
+    public function updateCategory(Request $request, $id)
+    {
+        $category = Category::findOrFail($id);
+        $request->validate([
+            'name' => 'sometimes|required|string|max:100',
+            'type' => 'sometimes|in:jasa,barang',
+        ]);
+        $category->update($request->only('name', 'type'));
+        return response()->json(['success' => true, 'message' => 'Kategori diperbarui', 'data' => $category]);
+    }
+
+    public function deleteCategory($id)
+    {
+        $category = Category::findOrFail($id);
+        $category->delete();
+        return response()->json(['success' => true, 'message' => 'Kategori dihapus']);
+    }
+
+    public function updateProduct(Request $request, $id)
+    {
+        $product = Product::findOrFail($id);
+        $request->validate([
+            'category_id' => 'sometimes|exists:categories,id',
+            'name' => 'sometimes|required|string|max:100',
+            'price' => 'sometimes|numeric|min:0',
+            'unit' => 'sometimes|string|max:20',
+        ]);
+        $product->update($request->only('category_id', 'name', 'price', 'unit'));
+        return response()->json(['success' => true, 'message' => 'Layanan diperbarui', 'data' => $product]);
+    }
+
+    public function deleteProduct($id)
+    {
+        $product = Product::findOrFail($id);
+        $product->delete();
+        return response()->json(['success' => true, 'message' => 'Layanan dihapus']);
     }
 }
