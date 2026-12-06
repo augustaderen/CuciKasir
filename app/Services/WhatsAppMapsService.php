@@ -6,6 +6,8 @@ use App\Models\Order;
 
 class WhatsAppMapsService
 {
+    public const DEMO_COURIER_GROUP_URL = 'https://chat.whatsapp.com/CEBJbW3mijx96zGKsyXeVO';
+
     /**
      * Normalize phone number to international format (62...) without '+' or spaces.
      */
@@ -85,6 +87,7 @@ class WhatsAppMapsService
 
         return [
             'whatsapp_url' => "https://api.whatsapp.com/send?phone={$normalizedPhone}&text={$encodedText}",
+            'courier_group_url' => self::DEMO_COURIER_GROUP_URL,
             'maps_url' => $mapsUrl,
             'message_text' => $text,
         ];
