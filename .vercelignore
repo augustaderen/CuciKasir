@@ -1,0 +1,11 @@
+frontend/
+frontend-admin/
+node_modules/
+tests/
+.git/
+.github/
+.env
+.env.*
+!.env.example
+storage/logs/*.log
+
