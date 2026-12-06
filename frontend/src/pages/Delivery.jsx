@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bike, Clock, Truck, CheckCircle2, ListChecks, Search, Copy, Send, MapPin, Hourglass, UserRound, FileText } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { DEMO } from '../services'
 import { rp, fmtTime, fmtDate, fmtLocal, sameDay } from '../utils/money'
 import { deliveryStage, STAGE_LABEL } from '../utils/delivery'
 import { buildCourierMessage, courierWaLink, mapsLink, codAmount } from '../utils/whatsapp'
@@ -17,7 +16,7 @@ export default function Delivery() {
   const couriers = C.couriers || []
   const courierOf = o => couriers.find(c => c.id === o.dispatch?.courierId)
 
-  // Auto-refresh tiap 30 detik (di mode API memuat ulang dari backend).
+  // Auto-refresh tiap 30 detik (memuat ulang data dari backend).
   useEffect(() => { const t = setInterval(refresh, REFRESH_MS); return () => clearInterval(t) }, [refresh])
 
   const list = useMemo(() => orders.map(o => ({ o, st: deliveryStage(o) })).filter(x => x.st), [orders])
@@ -105,7 +104,6 @@ export default function Delivery() {
     <div className="card !p-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 text-xs text-slate-600">
       <span>Kasir: <b>{session?.cashier?.name || '-'}</b></span>
       <span>Outlet: <b>{session ? `${session.outlet.name} (${session.outlet.branch})` : '-'}</b></span>
-      <span>WhatsApp: <b>{DEMO ? 'Manual (wa.me)' : 'Via backend'}</b></span>
       <span className="font-semibold text-indigo-700">Status Pengantaran: {active} Pesanan Aktif</span>
       <span>Auto-refresh {REFRESH_MS / 1000} dtk</span></div>
 
