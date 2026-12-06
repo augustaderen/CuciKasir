@@ -39,6 +39,7 @@ Route::middleware(['auth:api'])->group(function () {
         Route::patch('orders/{id}', [POSController::class, 'updateOrder']);
         Route::post('pos/checkout', [POSController::class, 'checkout']); // backward-compatible alias
         Route::get('orders/{id}/receipt', [POSController::class, 'downloadReceipt']);
+        Route::get('orders/{id}/receipt-wa', [POSController::class, 'sendReceiptWhatsApp']);
 
         // Queue Board & Status Updates
         Route::get('queue', [QueueController::class, 'index']);
