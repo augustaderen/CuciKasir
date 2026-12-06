@@ -31,7 +31,10 @@ function Cashiers() {
   }
   const rename = (c) => {
     const v = window.prompt('Ubah nama kasir', c.name)
-    if (v && v.trim()) setList(list.map((x) => (x.id === c.id ? { ...x, name: v.trim() } : x)))
+    if (v && v.trim()) {
+      setList(list.map((x) => (x.id === c.id ? { ...x, name: v.trim() } : x)))
+      toast('Nama berhasil diperbarui')
+    }
   }
   return (
     <section className="card px-[22px] pb-[22px] pt-[22px]">
@@ -202,7 +205,10 @@ function Couriers() {
                 type="button"
                 onClick={() => {
                   const v = window.prompt('Ubah nama kurir', c.name)
-                  if (v && v.trim()) setList(list.map((x) => (x.id === c.id ? { ...x, name: v.trim() } : x)))
+                  if (v && v.trim()) {
+      setList(list.map((x) => (x.id === c.id ? { ...x, name: v.trim() } : x)))
+      toast('Nama berhasil diperbarui')
+    }
                 }}
                 className="h-[28px] rounded-md bg-slate-200 px-3 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-300"
               >

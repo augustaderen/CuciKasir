@@ -45,7 +45,7 @@ export default function App() {
             <Route path="/antrean" element={<Queue />} />
             <Route path="/riwayat" element={<History />} />
             <Route path="/pengantaran" element={<Delivery />} />
-            <Route path="*" element={<Navigate to="/" />} />
+            <Route path="*" element={<Navigate to="/kasir" />} />
           </Routes>
         )}
       </main>

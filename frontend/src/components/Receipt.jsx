@@ -1,6 +1,7 @@
 import { FileText } from 'lucide-react'
 import { rp, fmtDate } from '../utils/money'
 import { LOGO } from '../utils/brand'
+<img src="/logo.png" alt="KasirCuci" style={{ width: 56, height: 56, objectFit: 'contain', margin: '0 auto 8px', display: 'block' }} />
 
 const Row = ({ a, b, bold }) => (
   <div className={`flex justify-between gap-2 ${bold ? 'font-bold' : ''}`}>
@@ -20,11 +21,11 @@ const Hr = () => (
   <div className="border-t border-dashed border-slate-400 my-2" />
 )
 
-// Logo di bagian atas nota: pakai logo outlet; jika outlet belum punya logo, pakai logo CuciKasir.
+// Logo di bagian atas nota: pakai logo outlet; jika outlet belum punya logo, pakai logo KasirCuci.
 const Logo = ({ outlet, className = 'h-12 w-auto max-w-28' }) => (
   <img
     src={outlet?.logo || LOGO}
-    alt={`Logo ${outlet?.name || 'CuciKasir'}`}
+    alt={`Logo ${outlet?.name || 'KasirCuci'}`}
     className={`${className} object-contain mx-auto mb-1`}
     onError={(e) => { const el = e.currentTarget; if (!el.dataset.fb) { el.dataset.fb = '1'; el.src = LOGO } }}
   />
@@ -166,7 +167,7 @@ export default function Receipt({ order, printable }) {
       </div>
 
       <div className="text-center text-[10px] text-slate-400">
-        Powered by CuciKasir
+        Powered by KasirCuci
       </div>
     </div>
   )

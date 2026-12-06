@@ -31,7 +31,7 @@ export default function RoleSelect() {
       <div className="w-full max-w-[817px]">
         <div className="text-center">
           <img src="./logo.png" alt="" className="mx-auto h-[98px] w-auto" />
-          <p className="mt-[25px] text-[25px] font-bold leading-none text-indigo-600">CuciKasir</p>
+          <p className="mt-[25px] text-[25px] font-bold leading-none text-indigo-600">KasirCuci</p>
           <h1 className="mt-2.5 text-[32px] font-bold leading-tight tracking-tight text-slate-900">Pilih Peran Akses Operasional</h1>
         </div>
 

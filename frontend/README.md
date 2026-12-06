@@ -1,8 +1,8 @@
-# CuciKasir – Frontend Role Kasir
+# KasirCuci – Frontend Role Kasir
 
 React + Vite + Tailwind v4. **DEMO MODE** (default): data disimpan di `localStorage`, login & QRIS hanya simulasi — bukan sistem produksi.
 
-## Menjalankan (di folder proyek `cucikasir` Anda)
+## Menjalankan (di folder proyek `kasircuci` Anda)
 1. Salin isi ZIP ke proyek (timpa `package.json`, `index.html`, `vite.config.js`, `src/`).
 2. `npm install`
 3. `copy .env.example .env` (PowerShell) lalu `npm run dev` → http://localhost:5173

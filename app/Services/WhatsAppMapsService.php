@@ -6,6 +6,8 @@ use App\Models\Order;
 
 class WhatsAppMapsService
 {
+    public const DEMO_COURIER_GROUP_URL = 'https://chat.whatsapp.com/CEBJbW3mijx96zGKsyXeVO';
+
     /**
      * Normalize phone number to international format (62...) without '+' or spaces.
      */
@@ -32,20 +34,30 @@ class WhatsAppMapsService
      * Generate Google Maps Universal Directions URL (Zero API Cost).
      * Format: https://www.google.com/maps/dir/?api=1&destination=LAT,LONG
      */
-    public static function generateMapsUrl(Order $order): ?string
+    public static function generateMapsUrl(Order $order, ?string $origin = null, bool $reverse = false): ?string
     {
+        $destination = null;
         if ($order->latitude !== null && $order->longitude !== null) {
             $lat = (float) $order->latitude;
             $lng = (float) $order->longitude;
-            return "https://www.google.com/maps/dir/?api=1&destination={$lat},{$lng}";
+            $destination = "{$lat},{$lng}";
+        } elseif (!empty($order->customer_address)) {
+            $destination = urlencode($order->customer_address);
         }
 
-        if (!empty($order->customer_address)) {
-            $query = urlencode($order->customer_address);
-            return "https://www.google.com/maps/dir/?api=1&destination={$query}";
+        if (!$destination) {
+            return null;
         }
 
-        return null;
+        if ($origin && $reverse) {
+            return "https://www.google.com/maps/dir/?api=1&origin={$destination}&destination=" . urlencode($origin);
+        }
+
+        if ($origin) {
+            return "https://www.google.com/maps/dir/?api=1&origin=" . urlencode($origin) . "&destination={$destination}";
+        }
+
+        return "https://www.google.com/maps/dir/?api=1&destination={$destination}";
     }
 
     /**
@@ -74,11 +86,18 @@ class WhatsAppMapsService
             $lines[] = "Rute Maps: {$mapsUrl}";
         }
 
+        $lines[] = "";
+        $lines[] = "*Pengingat wajib kurir:*";
+        $lines[] = "- Pastikan paket sesuai nomor nota sebelum berangkat.";
+        $lines[] = "- Foto bukti serah terima saat paket diterima pelanggan.";
+        $lines[] = "- Konfirmasi ke kasir jika pembayaran COD sudah diterima.";
+
         $text = implode("\n", $lines);
         $encodedText = urlencode($text);
 
         return [
             'whatsapp_url' => "https://api.whatsapp.com/send?phone={$normalizedPhone}&text={$encodedText}",
+            'courier_group_url' => self::DEMO_COURIER_GROUP_URL,
             'maps_url' => $mapsUrl,
             'message_text' => $text,
         ];
