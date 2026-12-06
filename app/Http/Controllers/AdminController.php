@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Order;
+use App\Models\OutletSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -61,7 +62,7 @@ class AdminController extends Controller
             'email' => 'required|email|unique:users,email',
             'phone' => 'nullable|string|max:20',
             'password' => 'required|string|min:6',
-            'role' => 'required|in:admin,kasir,kurir',
+            'role' => 'required|in:admin,kasir',
         ]);
 
         if ($validator->fails()) {
@@ -117,5 +118,109 @@ class AdminController extends Controller
 
         $product = Product::create($request->only('category_id', 'name', 'price', 'unit'));
         return response()->json(['success' => true, 'message' => 'Produk berhasil ditambahkan', 'data' => $product], 201);
+    }
+
+    /**
+     * Outlet Settings & Delivery Policy Management (RF-02.08, RF-02.12)
+     */
+    public function getSettings()
+    {
+        $settings = OutletSetting::first();
+        return response()->json([
+            'success' => true,
+            'data' => $settings,
+        ]);
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'outlet_name' => 'sometimes|required|string|max:100',
+            'outlet_address' => 'nullable|string',
+            'outlet_phone' => 'nullable|string|max:30',
+            'receipt_footer' => 'nullable|string',
+            'delivery_enabled' => 'sometimes|boolean',
+            'max_delivery_radius_km' => 'sometimes|numeric|min:0|max:100',
+            'default_courier_wa' => 'nullable|string|max:30',
+            'operational_hours' => 'nullable|string|max:100',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        $settings = OutletSetting::firstOrCreate([], ['outlet_name' => 'Cahaya Laundry']);
+        $settings->update($validator->validated());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengaturan outlet berhasil diperbarui',
+            'data' => $settings,
+        ]);
+    }
+
+    public function updateUser(Request $request, $id)
+    {
+        $user = User::findOrFail($id);
+
+        $validator = Validator::make($request->all(), [
+            'name' => 'sometimes|required|string|max:100',
+            'phone' => 'nullable|string|max:20',
+            'password' => 'nullable|string|min:6',
+            'role' => 'sometimes|in:admin,kasir',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        $data = $validator->validated();
+        if (!empty($data['password'])) {
+            $data['password'] = Hash::make($data['password']);
+        } else {
+            unset($data['password']);
+        }
+
+        $user->update($data);
+
+        return response()->json(['success' => true, 'message' => 'Akun pengguna diperbarui', 'data' => $user]);
+    }
+
+    public function updateCategory(Request $request, $id)
+    {
+        $category = Category::findOrFail($id);
+        $request->validate([
+            'name' => 'sometimes|required|string|max:100',
+            'type' => 'sometimes|in:jasa,barang',
+        ]);
+        $category->update($request->only('name', 'type'));
+        return response()->json(['success' => true, 'message' => 'Kategori diperbarui', 'data' => $category]);
+    }
+
+    public function deleteCategory($id)
+    {
+        $category = Category::findOrFail($id);
+        $category->delete();
+        return response()->json(['success' => true, 'message' => 'Kategori dihapus']);
+    }
+
+    public function updateProduct(Request $request, $id)
+    {
+        $product = Product::findOrFail($id);
+        $request->validate([
+            'category_id' => 'sometimes|exists:categories,id',
+            'name' => 'sometimes|required|string|max:100',
+            'price' => 'sometimes|numeric|min:0',
+            'unit' => 'sometimes|string|max:20',
+        ]);
+        $product->update($request->only('category_id', 'name', 'price', 'unit'));
+        return response()->json(['success' => true, 'message' => 'Layanan diperbarui', 'data' => $product]);
+    }
+
+    public function deleteProduct($id)
+    {
+        $product = Product::findOrFail($id);
+        $product->delete();
+        return response()->json(['success' => true, 'message' => 'Layanan dihapus']);
     }
 }

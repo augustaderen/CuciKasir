@@ -36,24 +36,24 @@ class BackendCoreTest extends TestCase
 
     public function test_role_based_access_control()
     {
-        // Login as Courier
+        // Login as Kasir (2-Role Login: Admin & Kasir)
         $loginRes = $this->postJson('/api/auth/login', [
-            'email' => 'kurir@cahayalaundry.com',
+            'email' => 'kasir@cahayalaundry.com',
             'password' => 'password123',
         ]);
         $token = $loginRes->json('access_token');
 
-        // Courier should be FORBIDDEN (403) from accessing admin routes
+        // Kasir should be FORBIDDEN (403) from accessing admin routes
         $adminRes = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/admin/users');
 
         $adminRes->assertStatus(403);
 
-        // Courier should be ALLOWED on courier routes
-        $courierRes = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/courier/dashboard');
+        // Kasir should be ALLOWED on services and orders routes
+        $servicesRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/services');
 
-        $courierRes->assertStatus(200);
+        $servicesRes->assertStatus(200);
     }
 
     public function test_pos_checkout_calculation_on_backend()
@@ -106,5 +106,65 @@ class BackendCoreTest extends TestCase
 
         $lookupRes->assertStatus(200)
             ->assertJsonPath('data.customer_name', 'Budi Santoso');
+
+        // Test Download / Stream Receipt PDF (RF-01.17, UC-04)
+        $receiptRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->get('/api/orders/' . $order['id'] . '/receipt');
+
+        $receiptRes->assertStatus(200);
+        $this->assertEquals('application/pdf', $receiptRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment;', $receiptRes->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Nota-', $receiptRes->headers->get('Content-Disposition'));
+
+        // Test Stream Receipt PDF (Preview Modal)
+        $streamRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->get('/api/orders/' . $order['id'] . '/receipt?mode=stream');
+
+        $streamRes->assertStatus(200);
+        $this->assertEquals('application/pdf', $streamRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('inline;', $streamRes->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Nota-', $streamRes->headers->get('Content-Disposition'));
+
+        // Test WhatsApp Click-to-Chat & Google Maps Dispatch URL (RF-05, UC-05)
+        $dispatchRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/deliveries/' . $order['id'] . '/whatsapp-dispatch');
+
+        $dispatchRes->assertStatus(200)
+            ->assertJsonStructure([
+                'success',
+                'message',
+                'data' => ['whatsapp_url', 'maps_url', 'message_text', 'order_status'],
+            ])
+            ->assertJsonPath('data.order_status', 'diantar');
+
+        $this->assertStringStartsWith('https://api.whatsapp.com/send?phone=62', $dispatchRes->json('data.whatsapp_url'));
+        $this->assertStringStartsWith('https://www.google.com/maps/dir/?api=1&destination=-7.56,110.82', $dispatchRes->json('data.maps_url'));
+        $this->assertStringContainsString($order['invoice_number'], $dispatchRes->json('data.message_text'));
+    }
+
+    public function test_admin_can_get_and_update_outlet_settings()
+    {
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => 'admin@cahayalaundry.com',
+            'password' => 'password123',
+        ]);
+        $token = $loginRes->json('access_token');
+
+        $getRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/admin/settings');
+
+        $getRes->assertStatus(200)
+            ->assertJsonPath('data.outlet_name', 'Cahaya Laundry');
+
+        $putRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->putJson('/api/admin/settings', [
+                'max_delivery_radius_km' => 8.5,
+                'default_courier_wa' => '081200001111',
+                'delivery_enabled' => true,
+            ]);
+
+        $putRes->assertStatus(200)
+            ->assertJsonPath('data.max_delivery_radius_km', 8.5)
+            ->assertJsonPath('data.default_courier_wa', '081200001111');
     }
 }
