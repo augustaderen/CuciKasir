@@ -3,6 +3,7 @@ import { issueInvoice } from '../utils/invoice'
 import { OUTLETS, DEMO_CASHIERS, KILOAN, SATUAN, SPEEDS, PERFUMES, DISCOUNTS, DELIVERY_FEE, SEED, PERMISSIONS, COURIERS } from '../mocks/data'
 export const DEMO = import.meta.env.VITE_DEMO_MODE !== 'false'
 const LS = { orders:'ck_orders', session:'ck_session' }
+const API_SESSION = 'ck_kasir_api_session'
 const ordKey = id => `ck_orders_${id}`
 function migrate() {
   const old = read(LS.orders, null); if (!old) return
@@ -12,6 +13,8 @@ function migrate() {
 }
 const read = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 const write = (k,v) => localStorage.setItem(k, JSON.stringify(v))
+const readSess = (k,d) => { try { return JSON.parse(sessionStorage.getItem(k)) ?? d } catch { return d } }
+const writeSess = (k,v) => { try { sessionStorage.setItem(k, JSON.stringify(v)) } catch { /* ignore */ } }
 const wait = v => new Promise(r => setTimeout(() => r(v), 80))
 
 // ---------- DEMO (simulasi lokal) ----------
@@ -46,25 +49,172 @@ const demo = {
   async notify() { return { mode:'manual' } }, // DEMO: pengguna kirim sendiri lewat tautan wa.me
 }
 
-// ---------- API (kerangka; path BELUM final, lihat API_INTEGRATION.md) ----------
+// ---------- API Laravel (Produksi / Supabase) ----------
+const STATUS_FROM_API = { antrean:'masuk', proses:'proses', selesai:'siap', diantar:'selesai', diambil:'selesai', batal:'batal' }
+const STATUS_TO_API = { masuk:'antrean', proses:'proses', siap:'selesai', selesai:'diambil', batal:'batal' }
+const DEFAULT_OUTLET = { id:'OUT-01', code:'Outlet 01', name:'Cahaya Laundry', branch:'Pusat', address:'Jl. Surya Utama No. 45, Jebres, Surakarta', phone:'081234567890', logo:null }
+
+function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
+  const subtotal = Number(o.subtotal || 0)
+  const extra = Number(o.express_surcharge || 0)
+  const ship = Number(o.delivery_fee || 0)
+  const total = Number(o.total_amount || subtotal + extra + ship)
+  const isPaid = o.payment_status === 'lunas'
+  const speed = o.service_type === 'express' ? SPEEDS[1] : SPEEDS[0]
+  return {
+    id: String(o.id),
+    invoice: o.invoice_number,
+    createdAt: o.created_at || new Date().toISOString(),
+    cashier: o.user?.name || 'Kasir',
+    outlet: fallbackOutlet,
+    customer: { name: o.customer_name, phone: o.customer_phone },
+    delivery: o.delivery_type === 'antar_jemput' ? 'kurir' : 'outlet',
+    address: o.customer_address || '',
+    location: o.latitude != null && o.longitude != null ? { lat: Number(o.latitude), lng: Number(o.longitude) } : null,
+    speed,
+    perfume: 'Ocean Fresh',
+    note: o.delivery_notes || '',
+    items: (o.items || []).map(it => ({
+      key: it.product_id,
+      name: it.product?.name || `Layanan #${it.product_id}`,
+      qty: Number(it.quantity),
+      price: Number(it.unit_price),
+      unit: it.product?.unit || 'kg',
+      type: (it.product?.unit || 'kg') === 'kg' ? 'Kiloan' : 'Satuan',
+    })),
+    totals: { subtotal, extra, ship, disc: 0, total },
+    payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
+    status: STATUS_FROM_API[o.status] || 'masuk',
+    eta: o.deadline_at || o.created_at,
+  }
+}
+
+function mapCatalogFromApi(services) {
+  const kiloan = []
+  const byCat = {}
+  ;(services || []).forEach(p => {
+    const unit = p.unit || 'kg'
+    if (unit === 'kg') {
+      kiloan.push({ id: p.id, name: p.name, desc: p.category?.name || 'Cuci Kiloan', price: Number(p.price), unit })
+    } else {
+      const cat = p.category?.name || 'Layanan Satuan'
+      if (!byCat[cat]) byCat[cat] = { cat, unit, items: [] }
+      byCat[cat].items.push({ id: p.id, name: p.name, price: Number(p.price) })
+    }
+  })
+  return {
+    kiloan: kiloan.length ? kiloan : KILOAN,
+    satuan: Object.values(byCat).length ? Object.values(byCat) : SATUAN,
+    speeds: SPEEDS,
+    perfumes: PERFUMES,
+    discounts: DISCOUNTS,
+    deliveryFee: DELIVERY_FEE,
+    couriers: COURIERS,
+    permissions: PERMISSIONS.kasir,
+  }
+}
+
+function normalizePhone(phone) {
+  let digits = String(phone || '').replace(/\D/g, '')
+  if (digits.startsWith('62')) digits = '0' + digits.slice(2)
+  else if (digits && !digits.startsWith('0')) digits = '0' + digits
+  return digits
+}
+
 const api = {
-  async login(code) { const { data } = await http.post('/auth/cashier-login', { code }); setAuthToken(data.token); return data },
-  async restore() { return null },
-  async logout() { await http.post('/auth/logout').catch(()=>{}); setAuthToken(null) },
-  async catalog() { const { data } = await http.get('/catalog'); return data },
-  async listOrders() { const { data } = await http.get('/orders'); return data }, // backend memfilter outlet dari sesi/token
-  async createOrder(o) { const { data } = await http.post('/transactions', o); return data },
-  async updateOrder(_outletId, id, patch) { await http.patch(`/orders/${id}`, patch); return api.listOrders() },
-  async notify(o) { const { data } = await http.post('/notifications/whatsapp', { transactionId:o.id }); return data }, // via backend; token WA tidak di frontend
-  nextInvoice: () => null, // nomor nota dibuat backend
-  // DRAFT kontrak: POST multipart ke /orders/:id/delivery-proof → { photo_receipt_url, photo_payment_url? }
-  async uploadProof(orderId, p) {
-    const fd = new FormData()
-    fd.append('received_by', p.receivedBy)
-    fd.append('photo_receipt', await (await fetch(p.photoReceipt)).blob(), 'receipt.jpg')
-    if (p.photoPayment) fd.append('photo_payment', await (await fetch(p.photoPayment)).blob(), 'payment.jpg')
-    const { data } = await http.post(`/orders/${orderId}/delivery-proof`, fd)
-    return { photoReceipt: data.photo_receipt_url, photoPayment: data.photo_payment_url ?? null }
+  async login(creds) {
+    const email = typeof creds === 'object' ? creds.email?.trim() : ''
+    const password = typeof creds === 'object' ? creds.password : ''
+    const { data } = await http.post('/auth/login', { email, password })
+    const token = data.access_token
+    setAuthToken(token)
+    const u = data.user || {}
+    const session = {
+      token,
+      cashier: { id: u.id, code: u.role?.toUpperCase() || 'KASIR', name: u.name || u.email, email: u.email, role: u.role },
+      outlet: DEFAULT_OUTLET,
+    }
+    writeSess(API_SESSION, session)
+    return session
+  },
+  async restore() {
+    const s = readSess(API_SESSION, null)
+    if (!s?.token) return null
+    setAuthToken(s.token)
+    try {
+      await http.get('/auth/me')
+      return s
+    } catch {
+      setAuthToken(null)
+      sessionStorage.removeItem(API_SESSION)
+      return null
+    }
+  },
+  async logout() {
+    await http.post('/auth/logout').catch(() => {})
+    setAuthToken(null)
+    sessionStorage.removeItem(API_SESSION)
+  },
+  async catalog() {
+    const s = readSess(API_SESSION, null)
+    if (!s?.token) {
+      return { kiloan: KILOAN, satuan: SATUAN, speeds: SPEEDS, perfumes: PERFUMES, discounts: DISCOUNTS, deliveryFee: DELIVERY_FEE, couriers: COURIERS, permissions: PERMISSIONS.kasir }
+    }
+    const { data } = await http.get('/services')
+    return mapCatalogFromApi(data?.data || [])
+  },
+  async listOrders() {
+    const s = readSess(API_SESSION, null)
+    const { data } = await http.get('/orders')
+    const rows = Array.isArray(data?.data) ? data.data : (data?.data?.data || [])
+    return rows.map(o => mapOrderFromApi(o, s?.outlet || DEFAULT_OUTLET))
+  },
+  async createOrder(o) {
+    const s = readSess(API_SESSION, null)
+    const payload = {
+      customer_name: o.customer?.name?.trim() || 'Pelanggan',
+      customer_phone: normalizePhone(o.customer?.phone),
+      customer_address: o.address || null,
+      delivery_type: o.delivery === 'kurir' ? 'antar_jemput' : 'ambil_sendiri',
+      latitude: o.location?.lat ?? null,
+      longitude: o.location?.lng ?? null,
+      delivery_notes: o.note || null,
+      service_type: o.speed?.id === 'reg' ? 'reguler' : 'express',
+      items: (o.items || []).map(it => ({
+        product_id: Number(it.key),
+        quantity: Number(it.qty),
+        item_notes: it.type || null,
+      })),
+      payment_status: o.payment?.status === 'lunas' ? 'lunas' : 'belum_lunas',
+      paid_amount: o.payment?.status === 'lunas' ? Number(o.payment?.paid || o.totals?.total || 0) : null,
+    }
+    const { data } = await http.post('/orders', payload)
+    return mapOrderFromApi(data.data, s?.outlet || DEFAULT_OUTLET)
+  },
+  async updateOrder(_outletId, id, patch) {
+    if (patch.status) {
+      const apiStatus = STATUS_TO_API[patch.status] || patch.status
+      await http.patch(`/orders/${id}/status`, { status: apiStatus })
+    }
+    if (patch.items) {
+      await http.put(`/orders/${id}`, {
+        service_type: patch.speed?.id === 'reg' ? 'reguler' : 'express',
+        delivery_type: patch.delivery === 'kurir' ? 'antar_jemput' : 'ambil_sendiri',
+        customer_address: patch.address || null,
+        delivery_notes: patch.note || null,
+        items: patch.items.map(it => ({
+          product_id: Number(it.key),
+          quantity: Number(it.qty),
+          item_notes: it.type || null,
+        })),
+      })
+    }
+    return api.listOrders()
+  },
+  async notify() { return { mode: 'manual' } },
+  nextInvoice: () => null,
+  async uploadProof(_orderId, p) {
+    return { photoReceipt: p.photoReceipt, photoPayment: p.photoPayment || null }
   },
 }
 export const svc = DEMO ? demo : api

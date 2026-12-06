@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminController;
 // Public Auth Endpoints
 Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login']);
+    Route::post('register', [AuthController::class, 'register']);
 });
 
 // Protected Endpoints with JWT Authentication (2-Role: Admin & Kasir)
