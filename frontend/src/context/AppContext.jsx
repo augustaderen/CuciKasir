@@ -1,0 +1,80 @@
+import { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react'
+import { svc } from '../services'
+const Ctx = createContext(null)
+export const useApp = () => useContext(Ctx)
+
+export function AppProvider({ children }) {
+  const [session, setSession] = useState(null)
+  const [catalog, setCatalog] = useState(null)
+  const [catalogFailed, setCatalogFailed] = useState(false)
+  const [orders, setOrders] = useState([])
+  const [ready, setReady] = useState(false), [error, setError] = useState('')
+  const [loginOpen, setLoginOpen] = useState(false)
+  const lock = useRef(false)
+
+  useEffect(() => { (async () => { setSession(await svc.restore()); setReady(true) })() }, [])
+
+  // Katalog dimuat walau belum login (mode pratinjau). Data transaksi hanya untuk yang sudah login.
+  useEffect(() => {
+    if (!ready) return
+    setOrders([]) // jangan tampilkan data outlet sebelumnya
+    setCatalogFailed(false)
+    svc.catalog().then(setCatalog).catch(e => { setCatalogFailed(true); if (session) setError('Gagal memuat katalog: ' + e.message) })
+    if (session) svc.listOrders(session.outlet.id).then(setOrders).catch(e => setError('Gagal memuat transaksi: ' + e.message))
+  }, [session, ready])
+
+  const refresh = useCallback(async () => {
+    if (!session) return
+    try { setOrders(await svc.listOrders(session.outlet.id)) } catch (e) { setError('Gagal menyegarkan data: ' + e.message) }
+  }, [session])
+
+  const login = async code => { const s = await svc.login(code); setSession(s); setLoginOpen(false) }
+  const logout = async () => { await svc.logout(); setSession(null); setOrders([]) }
+
+  const createOrder = async order => {
+    if (!session) throw new Error('Silakan masuk dengan kode kasir terlebih dahulu.')
+    if (lock.current) throw new Error('Transaksi sedang diproses.')
+    lock.current = true
+    try {
+      const invoice = order.invoice || svc.nextInvoice(session.outlet.id, orders)
+      const saved = await svc.createOrder({ ...order, invoice, id: crypto.randomUUID(), createdAt: new Date().toISOString(), cashier: session.cashier.name, outlet: session.outlet })
+      setOrders(o => [saved, ...o]); return saved
+    } finally { lock.current = false }
+  }
+  const patchOrder = async (id, patch) => {
+    if (!session) return setError('Silakan masuk terlebih dahulu.')
+    try { setOrders(await svc.updateOrder(session.outlet.id, id, patch)) } catch (e) { setError('Gagal menyimpan perubahan: ' + e.message) }
+  }
+
+  const canMove = (o, to) => !!catalog?.permissions.transitions[o.status]?.includes(to)
+  const canCancel = o => !!catalog?.permissions.cancel.includes(o.status)
+  const setStatus = (o, status) => {
+    const ok = status === 'batal' ? canCancel(o) : canMove(o, status)
+    if (!ok) return setError('Perubahan status tidak diizinkan.')
+    return patchOrder(o.id, { status })
+  }
+  const markPaid = o => patchOrder(o.id, { payment: { ...o.payment, status:'lunas', paid:o.totals.total, method: o.payment.method==='nanti' ? 'tunai' : o.payment.method } })
+
+  // ---------- Pengantaran ----------
+  // order.dispatch = { courierId, status:'belum'|'dikirim'|'diantar', sentAt?, deliveredAt? }
+  const assignCourier = (o, courierId) => patchOrder(o.id, { dispatch: { ...(o.dispatch || {}), courierId, status: o.dispatch?.status || 'belum' } })
+  const sendToCourier = o => {
+    if (o.status !== 'siap') return setError('Pesanan belum siap diantar.')
+    if (!o.dispatch?.courierId) return setError('Pilih kurir terlebih dahulu.')
+    return patchOrder(o.id, { dispatch: { ...o.dispatch, status:'dikirim', sentAt: new Date().toISOString() } })
+  }
+  const finishDelivery = (o, { cod } = {}) => {
+    if (o.dispatch?.status !== 'dikirim' || !canMove(o, 'selesai')) return setError('Pesanan belum dikirim ke kurir.')
+    const patch = { status:'selesai', dispatch: { ...o.dispatch, status:'diantar', deliveredAt: new Date().toISOString() } }
+    if (cod && o.payment.status !== 'lunas') patch.payment = { ...o.payment, status:'lunas', paid:o.totals.total, method:'tunai' }
+    return patchOrder(o.id, patch)
+  }
+
+  return <Ctx.Provider value={{
+    error, clearError: () => setError(''), notify: svc.notify,
+    session, ready, catalog, catalogFailed, orders, refresh,
+    loginOpen, openLogin: () => setLoginOpen(true), closeLogin: () => setLoginOpen(false),
+    login, logout, createOrder, setStatus, markPaid, canMove, canCancel,
+    assignCourier, sendToCourier, finishDelivery,
+  }}>{children}</Ctx.Provider>
+}

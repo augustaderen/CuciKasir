@@ -1,0 +1,21 @@
+@import "tailwindcss";
+body{background:#f5f5ff;font-family:ui-sans-serif,system-ui,sans-serif;color:#1e293b}
+
+/* Kelas komponen ditaruh di @layer components supaya class utilitas Tailwind
+   (mis. "btn bg-red-600", "inp w-auto") bisa menimpanya dengan benar. */
+@layer components {
+  .card{@apply bg-white rounded-xl border border-slate-100 shadow-sm p-5}
+  .inp{@apply w-full rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500}
+  .btn{@apply rounded-lg px-4 py-2 text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed}
+  .btn2{@apply rounded-lg px-4 py-2 text-sm font-semibold bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed}
+  .lbl{@apply block text-xs font-semibold text-slate-600 mb-1}
+  .err{@apply text-xs text-red-600 mt-1}
+  .icon-btn{@apply w-9 h-9 grid place-items-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 disabled:opacity-40}
+}
+.receipt{font-family:ui-monospace,monospace;font-size:11px}
+@media print{
+ @page{size:80mm auto;margin:0}
+ body *{visibility:hidden}
+ .print-area,.print-area *{visibility:visible}
+ .print-area{position:absolute;left:0;top:0;width:80mm;border:0!important;box-shadow:none!important}
+}
