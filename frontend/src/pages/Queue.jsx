@@ -47,7 +47,7 @@ export default function Queue() {
   const printNow = o => { setPrint(o); setTimeout(() => window.print(), 150) }
 
   return <div className="space-y-4">
-    <div><h1 className="font-bold text-lg">Antrean & Tracking Proses Cucian</h1><p className="text-sm text-slate-500">Pantau status pengerjaan dan perbarui progres cucian (tersimpan lokal di demo)</p></div>
+    <div><h1 className="font-bold text-lg">Antrean & Tracking Proses Cucian</h1><p className="text-sm text-slate-500">Pantau status pengerjaan dan perbarui progres cucian</p></div>
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3"><Stat l="DITERIMA / MASUK" v={n('masuk')} s="Nota"/><Stat l="SEDANG DICUCI / SETRIKA" v={n('proses')} s="Nota"/><Stat l="SIAP DIAMBIL / DIANTAR" v={n('siap')} s="Nota"/><Stat l="DEADLINE HARI INI" v={today} s="Perlu Prioritas"/></div>
     <div className="card !p-2 flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap items-center gap-1">{TABS.map(([v,l]) =>
