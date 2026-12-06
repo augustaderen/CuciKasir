@@ -262,4 +262,37 @@ class POSController extends Controller
             'data' => $query->paginate(20),
         ]);
     }
+
+    /**
+     * Generate URL WhatsApp Click-to-Chat + Link Nota untuk Pelanggan (Poin 12)
+     */
+    public function sendReceiptWhatsApp($id)
+    {
+        $order = Order::find($id);
+
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
+        }
+
+        $phone = \App\Services\WhatsAppMapsService::normalizePhone($order->customer_phone);
+        $receiptUrl = url("/api/orders/{$order->id}/receipt?mode=stream");
+        $totalFormatted = 'Rp ' . number_format((float) $order->total_amount, 0, ',', '.');
+
+        $text = implode("\n", [
+            "*NOTA TRANSAKSI - CAHAYA LAUNDRY*",
+            "Halo *{$order->customer_name}*, terima kasih telah mencuci di Cahaya Laundry.",
+            "No. Nota: *{$order->invoice_number}*",
+            "Total Tagihan: *{$totalFormatted}* (" . strtoupper(str_replace('_', ' ', $order->payment_status)) . ")",
+            "Lihat/Unduh Nota: {$receiptUrl}",
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'whatsapp_url' => "https://api.whatsapp.com/send?phone={$phone}&text=" . urlencode($text),
+                'receipt_url' => $receiptUrl,
+                'message_text' => $text,
+            ],
+        ]);
+    }
 }
