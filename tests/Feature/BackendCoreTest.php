@@ -167,4 +167,40 @@ class BackendCoreTest extends TestCase
             ->assertJsonPath('data.max_delivery_radius_km', 8.5)
             ->assertJsonPath('data.default_courier_wa', '081200001111');
     }
+
+    public function test_pos_rejects_non_numeric_phone_and_insufficient_payment()
+    {
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => 'kasir@cahayalaundry.com',
+            'password' => 'password123',
+        ]);
+        $token = $loginRes->json('access_token');
+        $product = Product::first();
+
+        // 1. Non-numeric phone should fail (Poin 2)
+        $badPhoneRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/orders', [
+                'customer_name' => 'Siti',
+                'customer_phone' => '0812abc999',
+                'delivery_type' => 'ambil_sendiri',
+                'service_type' => 'reguler',
+                'payment_status' => 'lunas',
+                'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            ]);
+        $badPhoneRes->assertStatus(422);
+
+        // 2. Insufficient paid_amount for lunas should fail (Poin 11)
+        $shortPayRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/orders', [
+                'customer_name' => 'Siti',
+                'customer_phone' => '081234567899',
+                'delivery_type' => 'ambil_sendiri',
+                'service_type' => 'reguler',
+                'payment_status' => 'lunas',
+                'paid_amount' => 1000,
+                'items' => [['product_id' => $product->id, 'quantity' => 2]],
+            ]);
+        $shortPayRes->assertStatus(422)
+            ->assertJsonStructure(['success', 'message', 'shortfall']);
+    }
 }

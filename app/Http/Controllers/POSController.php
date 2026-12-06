@@ -77,7 +77,7 @@ class POSController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'customer_name' => 'required|string|max:100',
-            'customer_phone' => 'required|string|max:20',
+            'customer_phone' => ['required', 'string', 'regex:/^[0-9]{8,20}$/'],
             'customer_address' => 'nullable|string',
             'delivery_type' => 'required|in:ambil_sendiri,antar_jemput',
             'latitude' => 'nullable|numeric',
@@ -89,6 +89,7 @@ class POSController extends Controller
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.item_notes' => 'nullable|string',
             'payment_status' => 'required|in:belum_lunas,lunas',
+            'paid_amount' => 'nullable|numeric|min:0',
             // Option to adjust regular hours between 48-96h, default 72h
             'estimated_hours' => 'nullable|integer|between:48,96',
         ]);
@@ -145,6 +146,19 @@ class POSController extends Controller
             $datePrefix = $now->format('Ymd');
             $dailyCount = Order::whereDate('created_at', $now->toDateString())->count() + 1;
             $invoiceNumber = sprintf('INV-%s-%04d', $datePrefix, $dailyCount);
+
+            // Validate paid_amount when payment_status is lunas (Poin 11)
+            if ($request->payment_status === 'lunas' && $request->filled('paid_amount')) {
+                $paidAmount = (float) $request->input('paid_amount');
+                if ($paidAmount < $totalAmount) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Nominal uang diterima kurang dari total tagihan.',
+                        'shortfall' => round($totalAmount - $paidAmount, 2),
+                    ], 422);
+                }
+            }
 
             // 5. Create Order
             $order = Order::create([
