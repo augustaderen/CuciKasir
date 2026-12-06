@@ -129,11 +129,10 @@ export default function Pos() {
     } catch (x) { setErrs({ pay:'Gagal menyimpan: ' + x.message }) } finally { setBusy(false) }
   }
   const reset = () => { setF(init); setWeight(''); setErrs({}); setSaved(null) }
-  const sample = () => { setF(p => ({ ...p, name:'Budi Santoso', phone:'8123456789', speedId:'reg', perfume:C.perfumes[0], delivery:'outlet', cart:[{ key:C.kiloan[0].id, name:C.kiloan[0].name, qty:2.5, price:C.kiloan[0].price, unit:'kg', type:'Kiloan' }] })); setWeight('2,5') }
 
   return <div className="grid lg:grid-cols-[1fr_360px] gap-4 items-start">
     <div className="space-y-4">
-      <h1 className="font-bold text-lg">Input Nota & Transaksi Laundry <button className="btn2 float-right text-xs" onClick={sample}>Isi contoh transaksi Budi</button></h1>
+      <h1 className="font-bold text-lg">Input Nota & Transaksi Laundry</h1>
       <section className="card"><h2 className="font-bold text-indigo-700 mb-3">1. Data Pelanggan & Pengiriman</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <div><label className="lbl">Nama Pelanggan *</label><input className="inp" value={f.name} onChange={e=>set('name',e.target.value)} placeholder="Masukkan nama pelanggan..."/>{errs.name&&<div className="err">{errs.name}</div>}</div>
@@ -218,7 +217,7 @@ export default function Pos() {
         {f.cart.length > 0 && !t.discOk && <div className="err">Syarat promo belum terpenuhi, diskon tidak diterapkan.</div>}
         {errs.pay&&<div className="err">{errs.pay}</div>}
         <div className="flex flex-wrap justify-between gap-2 bg-slate-50 rounded-lg p-3 mt-3 text-sm font-bold"><span>TAGIHAN: <span className="text-indigo-700">{rp(t.total)}</span></span><span className="bg-green-100 text-green-700 rounded px-2">KEMBALIAN KASIR: {rp(change)}</span></div>
-        <div className="flex items-center justify-between mt-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.notify} onChange={e=>set('notify',e.target.checked)}/>Kirim Notifikasi WhatsApp (simulasi)</label>
+        <div className="flex items-center justify-between mt-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.notify} onChange={e=>set('notify',e.target.checked)}/>Kirim Notifikasi WhatsApp</label>
           <button className="btn" disabled={busy} onClick={submit}>{session ? 'Selesai & Cetak Nota' : 'Masuk untuk Menyimpan'}</button></div></section>
     </div>
 

@@ -77,7 +77,7 @@ class POSController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'customer_name' => 'required|string|max:100',
-            'customer_phone' => 'required|string|max:20',
+            'customer_phone' => ['required', 'string', 'regex:/^[0-9]{8,20}$/'],
             'customer_address' => 'nullable|string',
             'delivery_type' => 'required|in:ambil_sendiri,antar_jemput',
             'latitude' => 'nullable|numeric',
@@ -89,6 +89,7 @@ class POSController extends Controller
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.item_notes' => 'nullable|string',
             'payment_status' => 'required|in:belum_lunas,lunas',
+            'paid_amount' => 'nullable|numeric|min:0',
             // Option to adjust regular hours between 48-96h, default 72h
             'estimated_hours' => 'nullable|integer|between:48,96',
         ]);
@@ -145,6 +146,19 @@ class POSController extends Controller
             $datePrefix = $now->format('Ymd');
             $dailyCount = Order::whereDate('created_at', $now->toDateString())->count() + 1;
             $invoiceNumber = sprintf('INV-%s-%04d', $datePrefix, $dailyCount);
+
+            // Validate paid_amount when payment_status is lunas (Poin 11)
+            if ($request->payment_status === 'lunas' && $request->filled('paid_amount')) {
+                $paidAmount = (float) $request->input('paid_amount');
+                if ($paidAmount < $totalAmount) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Nominal uang diterima kurang dari total tagihan.',
+                        'shortfall' => round($totalAmount - $paidAmount, 2),
+                    ], 422);
+                }
+            }
 
             // 5. Create Order
             $order = Order::create([
@@ -261,6 +275,98 @@ class POSController extends Controller
             'success' => true,
             'data' => $query->paginate(20),
         ]);
+    }
+
+    /**
+     * Edit Pesanan saat status masih 'antrean' (Poin 13)
+     */
+    public function updateOrder(Request $request, $id)
+    {
+        $order = Order::with('items')->find($id);
+
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
+        }
+
+        if ($order->status !== 'antrean') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan hanya dapat diedit saat masih berstatus Antrean Masuk.',
+            ], 422);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'service_type' => 'sometimes|in:reguler,express',
+            'delivery_type' => 'sometimes|in:ambil_sendiri,antar_jemput',
+            'customer_address' => 'nullable|string',
+            'delivery_notes' => 'nullable|string',
+            'items' => 'required|array|min:1',
+            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0.01',
+            'items.*.item_notes' => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        DB::beginTransaction();
+        try {
+            $subtotal = 0;
+            $orderItemsData = [];
+
+            foreach ($request->items as $item) {
+                $product = Product::findOrFail($item['product_id']);
+                $qty = round((float) $item['quantity'], 2);
+                $lineSubtotal = round($qty * (float) $product->price, 2);
+
+                $subtotal += $lineSubtotal;
+                $orderItemsData[] = [
+                    'product_id' => $product->id,
+                    'quantity' => $qty,
+                    'unit_price' => $product->price,
+                    'subtotal' => $lineSubtotal,
+                    'item_notes' => $item['item_notes'] ?? null,
+                ];
+            }
+
+            $serviceType = $request->input('service_type', $order->service_type);
+            $deliveryType = $request->input('delivery_type', $order->delivery_type);
+            $expressSurcharge = ($serviceType === 'express') ? round($subtotal * 0.5, 2) : 0;
+            $deliveryFee = ($deliveryType === 'antar_jemput') ? 10000.00 : 0;
+            $totalAmount = round($subtotal + $expressSurcharge + $deliveryFee, 2);
+
+            $order->update([
+                'service_type' => $serviceType,
+                'delivery_type' => $deliveryType,
+                'customer_address' => $request->input('customer_address', $order->customer_address),
+                'delivery_notes' => $request->input('delivery_notes', $order->delivery_notes),
+                'subtotal' => $subtotal,
+                'express_surcharge' => $expressSurcharge,
+                'delivery_fee' => $deliveryFee,
+                'total_amount' => $totalAmount,
+            ]);
+
+            $order->items()->delete();
+            foreach ($orderItemsData as $itemData) {
+                $order->items()->create($itemData);
+            }
+
+            DB::commit();
+            $order->load(['items.product', 'user']);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Pesanan berhasil diperbarui',
+                'data' => $order,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memperbarui pesanan: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     /**

@@ -35,6 +35,8 @@ Route::middleware(['auth:api'])->group(function () {
         // Orders, Checkout & Receipt PDF
         Route::get('orders', [POSController::class, 'listOrders']);
         Route::post('orders', [POSController::class, 'checkout']);
+        Route::put('orders/{id}', [POSController::class, 'updateOrder']);
+        Route::patch('orders/{id}', [POSController::class, 'updateOrder']);
         Route::post('pos/checkout', [POSController::class, 'checkout']); // backward-compatible alias
         Route::get('orders/{id}/receipt', [POSController::class, 'downloadReceipt']);
         Route::get('orders/{id}/receipt-wa', [POSController::class, 'sendReceiptWhatsApp']);
@@ -45,6 +47,8 @@ Route::middleware(['auth:api'])->group(function () {
 
         // External Courier Dispatch via WhatsApp Click-to-Chat & Google Maps URL (Zero API Cost)
         Route::post('deliveries/{id}/whatsapp-dispatch', [CourierController::class, 'dispatchWhatsApp']);
+        Route::post('deliveries/{id}/proof', [CourierController::class, 'uploadProof']);
+        Route::get('deliveries/{id}/proof', [CourierController::class, 'getProof']);
     });
 
     // Admin Exclusive Scope (User, Master Data, Settings, Operational Dashboard)
