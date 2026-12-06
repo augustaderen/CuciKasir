@@ -12,9 +12,9 @@ Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login']);
 });
 
-// Protected Endpoints with JWT Authentication
+// Protected Endpoints with JWT Authentication (2-Role: Admin & Kasir)
 Route::middleware(['auth:api'])->group(function () {
-    
+
     // Auth Profile
     Route::prefix('auth')->group(function () {
         Route::get('me', [AuthController::class, 'me']);
@@ -22,44 +22,48 @@ Route::middleware(['auth:api'])->group(function () {
         Route::post('refresh', [AuthController::class, 'refresh']);
     });
 
-    // Public for all authenticated (Products & Categories for POS)
-    Route::get('products', [AdminController::class, 'listProducts']);
+    // Public for all authenticated (Services & Categories for POS)
+    Route::get('services', [AdminController::class, 'listProducts']);
+    Route::get('products', [AdminController::class, 'listProducts']); // backward-compatible alias
     Route::get('categories', [AdminController::class, 'listCategories']);
 
-    // Kasir & Admin Scope (POS & Queue)
+    // Kasir & Admin Scope (POS, Orders, Queue, & External Courier Dispatch)
     Route::middleware(['role:admin,kasir'])->group(function () {
         // Customer Lookup with Cache
         Route::get('customers/lookup', [POSController::class, 'lookupCustomer']);
-        
-        // Checkout & Transactions
-        Route::post('pos/checkout', [POSController::class, 'checkout']);
-        
-        // Queue Board & Deadline Monitoring
+
+        // Orders, Checkout & Receipt PDF
+        Route::get('orders', [POSController::class, 'listOrders']);
+        Route::post('orders', [POSController::class, 'checkout']);
+        Route::post('pos/checkout', [POSController::class, 'checkout']); // backward-compatible alias
+        Route::get('orders/{id}/receipt', [POSController::class, 'downloadReceipt']);
+
+        // Queue Board & Status Updates
         Route::get('queue', [QueueController::class, 'index']);
         Route::patch('orders/{id}/status', [QueueController::class, 'updateStatus']);
-        
-        // Kasir assigns delivery to courier
-        Route::post('deliveries/{id}/assign', [CourierController::class, 'claimOrAssign']);
+
+        // External Courier Dispatch via WhatsApp Click-to-Chat & Google Maps URL (Zero API Cost)
+        Route::post('deliveries/{id}/whatsapp-dispatch', [CourierController::class, 'dispatchWhatsApp']);
     });
 
-    // Kurir Scope (Courier Management & Delivery Maps)
-    Route::middleware(['role:admin,kurir'])->prefix('courier')->group(function () {
-        Route::get('dashboard', [CourierController::class, 'dashboard']);
-        Route::get('deliveries', [CourierController::class, 'myDeliveries']);
-        Route::get('available', [CourierController::class, 'unassignedDeliveries']);
-        Route::post('claim/{id}', [CourierController::class, 'claimOrAssign']);
-        Route::post('deliver/{id}', [CourierController::class, 'markDelivered']);
-        Route::get('history', [CourierController::class, 'history']);
-    });
-
-    // Admin Exclusive Scope (User, Master Data, Operational Dashboard)
+    // Admin Exclusive Scope (User, Master Data, Settings, Operational Dashboard)
     Route::middleware(['role:admin'])->prefix('admin')->group(function () {
         Route::get('dashboard', [AdminController::class, 'dashboard']);
-        
+
         Route::get('users', [AdminController::class, 'listUsers']);
         Route::post('users', [AdminController::class, 'createUser']);
-        
+        Route::patch('users/{id}', [AdminController::class, 'updateUser']);
+
         Route::post('categories', [AdminController::class, 'createCategory']);
-        Route::post('products', [AdminController::class, 'createProduct']);
+        Route::put('categories/{id}', [AdminController::class, 'updateCategory']);
+        Route::delete('categories/{id}', [AdminController::class, 'deleteCategory']);
+
+        Route::post('services', [AdminController::class, 'createProduct']);
+        Route::put('services/{id}', [AdminController::class, 'updateProduct']);
+        Route::patch('services/{id}', [AdminController::class, 'updateProduct']);
+        Route::delete('services/{id}', [AdminController::class, 'deleteProduct']);
+
+        Route::get('settings', [AdminController::class, 'getSettings']);
+        Route::put('settings', [AdminController::class, 'updateSettings']);
     });
 });
