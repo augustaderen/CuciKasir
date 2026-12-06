@@ -44,6 +44,8 @@ Route::middleware(['auth:api'])->group(function () {
 
         // External Courier Dispatch via WhatsApp Click-to-Chat & Google Maps URL (Zero API Cost)
         Route::post('deliveries/{id}/whatsapp-dispatch', [CourierController::class, 'dispatchWhatsApp']);
+        Route::post('deliveries/{id}/proof', [CourierController::class, 'uploadProof']);
+        Route::get('deliveries/{id}/proof', [CourierController::class, 'getProof']);
     });
 
     // Admin Exclusive Scope (User, Master Data, Settings, Operational Dashboard)

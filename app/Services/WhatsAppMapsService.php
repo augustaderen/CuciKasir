@@ -74,6 +74,12 @@ class WhatsAppMapsService
             $lines[] = "Rute Maps: {$mapsUrl}";
         }
 
+        $lines[] = "";
+        $lines[] = "*Pengingat wajib kurir:*";
+        $lines[] = "- Pastikan paket sesuai nomor nota sebelum berangkat.";
+        $lines[] = "- Foto bukti serah terima saat paket diterima pelanggan.";
+        $lines[] = "- Konfirmasi ke kasir jika pembayaran COD sudah diterima.";
+
         $text = implode("\n", $lines);
         $encodedText = urlencode($text);
 
