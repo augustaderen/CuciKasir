@@ -46,8 +46,6 @@ export default function LocationPicker({ value, onChange, onFail }) {
     : setMsg('Browser tidak mendukung geolokasi.')
   if (failed) return <div className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-800">Peta gagal dimuat. Isi alamat manual; titik koordinat belum terverifikasi.</div>
   return <div className="space-y-2">
-    <div className="flex gap-1"><input className="inp" value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>e.key==='Enter'&&(e.preventDefault(),search())} placeholder="Cari lokasi/alamat…"/>
-      <button type="button" className="btn2" onClick={search} aria-label="Cari"><Search size={14}/></button><button type="button" className="btn2" onClick={locate} aria-label="Lokasi saya"><LocateFixed size={14}/></button></div>
     <div ref={box} className="h-56 rounded-lg border z-0"/>
     <div className="text-xs text-slate-600 flex items-center gap-1"><MapPin size={12}/>{value ? `Titik: ${value.lat}, ${value.lng} (geser pin untuk menyesuaikan)` : 'Klik peta untuk memilih titik pengantaran'}</div>
     {msg && <div className="text-xs text-amber-700">{msg}</div>}

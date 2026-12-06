@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Clock, MessageCircle, Printer } from 'lucide-react'
+import { Search, Clock, MessageCircle, Printer, Pencil } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { fmtRel, sameDay } from '../utils/money'
 import { STATUSES } from '../mocks/data'
@@ -8,14 +8,15 @@ import { StatusBadge } from '../components/Badge'
 import { waLink } from '../utils/whatsapp'
 import Receipt from '../components/Receipt'
 import Modal from '../components/Modal'
+import EditOrderModal from '../components/EditOrderManual'
 
 const GREEN = 'bg-emerald-600 hover:bg-emerald-700'
 const fmtQty = q => String(q).replace('.', ',')
 
 export default function Queue() {
-  const { orders, setStatus, canMove, canCancel } = useApp()
+  const { orders, catalog, setStatus, canMove, canCancel, editOrder } = useApp()
   const nav = useNavigate()
-  const [st, setSt] = useState('all'), [q, setQ] = useState(''), [cancel, setCancel] = useState(null), [print, setPrint] = useState(null)
+  const [st, setSt] = useState('all'), [q, setQ] = useState(''), [cancel, setCancel] = useState(null), [print, setPrint] = useState(null), [edit, setEdit] = useState(null)
   const live = orders.filter(o => o.status !== 'batal')
   const n = s => live.filter(o => o.status === s).length
   const today = live.filter(o => ['masuk','proses','siap'].includes(o.status) && sameDay(o.eta, Date.now())).length
@@ -30,10 +31,10 @@ export default function Queue() {
     const kurir = o.delivery === 'kurir'
     if (o.status === 'masuk' && canMove(o, 'proses')) return { label:'Proses', run:() => setStatus(o, 'proses') }
     if (o.status === 'proses' && canMove(o, 'siap')) return kurir
-      ? { label:'Tugaskan Kurir', run: async () => { await setStatus(o, 'siap'); nav('/kasir/pengantaran') } }
+      ? { label:'Tugaskan Kurir', run: async () => { await setStatus(o, 'siap'); nav('/pengantaran') } }
       : { label:'Siap Ambil', cls:GREEN, run:() => setStatus(o, 'siap') }
     if (o.status === 'siap') return kurir
-      ? { label: o.dispatch?.status === 'dikirim' ? 'Pantau Kurir' : 'Tugaskan Kurir', run:() => nav('/kasir/pengantaran') }
+      ? { label: o.dispatch?.status === 'dikirim' ? 'Pantau Kurir' : 'Tugaskan Kurir', run:() => nav('/pengantaran') }
       : canMove(o, 'selesai') ? { label:'Tandai Selesai', cls:GREEN, run:() => setStatus(o, 'selesai') } : null
     return null
   }
@@ -44,6 +45,7 @@ export default function Queue() {
     : o.delivery === 'kurir' ? `Antar Kurir • Estimasi Siap: ${fmtRel(o.eta)}`
     : `Estimasi Selesai: ${fmtRel(o.eta)}`
 
+  const canEdit = o => o.status === 'masuk'   // mode edit hanya saat Antrean Masuk
   const printNow = o => { setPrint(o); setTimeout(() => window.print(), 150) }
 
   return <div className="space-y-4">
@@ -79,14 +81,17 @@ export default function Queue() {
             <button className="icon-btn" aria-label="Cetak nota" title="Cetak nota" onClick={() => printNow(o)}><Printer size={16}/></button>
           </div>
         </div>
-        {canCancel(o) && <div className="border-t border-slate-100 mt-2.5 pt-2.5">
-          <button className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100" onClick={()=>setCancel(o)}>Batalkan</button>
+        {(canEdit(o) || canCancel(o)) && <div className="border-t border-slate-100 mt-2.5 pt-2.5 flex flex-wrap gap-2">
+          {canEdit(o) && <button className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" onClick={()=>setEdit(o)}><Pencil size={12}/>Edit Pesanan</button>}
+          {canCancel(o) && <button className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100" onClick={()=>setCancel(o)}>Batalkan</button>}
         </div>}
       </div>
     })}
       {!rows.length && <div className="card text-center text-slate-400 py-10">Tidak ada pesanan pada filter ini.</div>}</div>
     <p className="text-xs text-slate-500">Menampilkan {rows.length} dari {base.length} pesanan. Status pesanan terpisah dari status pembayaran.</p>
 
+    {edit && <EditOrderModal order={edit} discounts={catalog.discounts} deliveryFee={catalog.deliveryFee} onClose={()=>setEdit(null)}
+      onSave={async patch => { await editOrder(edit, patch); setEdit(null) }}/>}
     {cancel && <Modal title="Batalkan pesanan?" onClose={()=>setCancel(null)}>
       <p className="text-sm text-slate-500">Nota #{cancel.invoice} atas nama {cancel.customer.name} akan dibatalkan.</p>
       <div className="flex justify-end gap-2 mt-4"><button className="btn2" onClick={()=>setCancel(null)}>Tidak</button><button className="btn bg-red-600 hover:bg-red-700" onClick={()=>{setStatus(cancel,'batal');setCancel(null)}}>Ya, Batalkan</button></div></Modal>}

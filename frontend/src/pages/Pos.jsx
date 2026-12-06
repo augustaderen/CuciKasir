@@ -1,12 +1,13 @@
-import { useState, useRef } from 'react'
+﻿import { useState, useRef } from 'react'
 import { Trash2, Printer, RotateCcw, Check } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { calc, rp, validPhone, normPhone } from '../utils/money'
+import { calc, rp, validPhone, normPhone, onlyDigits, isDecimalInput } from '../utils/money'
 import Receipt from '../components/Receipt'
 import Modal from '../components/Modal'
 import LocationPicker from '../components/LocationPicker'
 import DiscountSelect from '../components/DiscountSelect'
 import SpeedSelect from '../components/SpeedSelect'
+import StickyFooter from '../components/StickyFooter'
 import { waLink } from '../utils/whatsapp'
 import { svc, DEMO } from '../services'
 import { GUEST_OUTLET } from '../mocks/data'
@@ -19,22 +20,48 @@ export default function Pos() {
   const [f, setF] = useState(init), [tab, setTab] = useState('kiloan'), [weight, setWeight] = useState('')
   const [errs, setErrs] = useState({}), [satuan, setSatuan] = useState(null), [saved, setSaved] = useState(null), [busy, setBusy] = useState(false), [confirmReset, setConfirmReset] = useState(false)
   const set = (k, v) => setF(p => ({ ...p, [k]: v }))
-
+  // ==========================================
+  // GPS & ALAMAT PENGANTARAN OTOMATIS
+  // ==========================================
   const addressRequest = useRef(0)
+
   const [loadingAddress, setLoadingAddress] = useState(false)
+  const [addressError, setAddressError] = useState('')
 
   const handleLocationChange = async (loc) => {
     const requestId = ++addressRequest.current
 
+    // Simpan koordinat dari pin peta
     set('loc', loc)
-    setErrs(e => ({ ...e, loc: null }))
 
-    if (!loc || !Number.isFinite(Number(loc.lat)) ||
-        !Number.isFinite(Number(loc.lng))) return
+    setErrs((prev) => ({
+      ...prev,
+      loc: null,
+      address: null
+    }))
+
+    setAddressError('')
+
+    // Validasi titik koordinat
+    if (
+      !loc ||
+      !Number.isFinite(Number(loc.lat)) ||
+      !Number.isFinite(Number(loc.lng))
+    ) {
+      return
+    }
 
     setLoadingAddress(true)
 
+    const controller = new AbortController()
+
+    // Batasi permintaan agar tidak terus loading
+    const timeout = setTimeout(() => {
+      controller.abort()
+    }, 10000)
+
     try {
+      // Reverse geocoding OpenStreetMap
       const url = new URL(
         'https://nominatim.openstreetmap.org/reverse'
       )
@@ -46,30 +73,66 @@ export default function Pos() {
       url.searchParams.set('addressdetails', '1')
       url.searchParams.set('accept-language', 'id')
 
-      const response = await fetch(url)
+      const response = await fetch(url.toString(), {
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/json'
+        }
+      })
 
       if (!response.ok) {
-        throw new Error('Gagal mengambil alamat')
+        throw new Error(
+          'Layanan pencarian alamat tidak tersedia.'
+        )
       }
 
       const data = await response.json()
 
-      if (requestId !== addressRequest.current) return
-
-      if (data.display_name) {
-        setF(p => {
-          if (
-            p.delivery !== 'kurir' ||
-            p.loc?.lat !== loc.lat ||
-            p.loc?.lng !== loc.lng
-          ) return p
-
-          return { ...p, address: data.display_name }
-        })
+      // Abaikan hasil permintaan yang sudah tidak aktif
+      if (requestId !== addressRequest.current) {
+        return
       }
+
+      if (!data.display_name) {
+        throw new Error(
+          'Alamat tidak ditemukan untuk titik ini.'
+        )
+      }
+
+      // Masukkan alamat otomatis ke textarea
+      setF((prev) => {
+        if (
+          prev.delivery !== 'kurir' ||
+          prev.loc?.lat !== loc.lat ||
+          prev.loc?.lng !== loc.lng
+        ) {
+          return prev
+        }
+
+        return {
+          ...prev,
+          address: data.display_name
+        }
+      })
+
     } catch (error) {
-      console.error('Alamat otomatis tidak tersedia:', error)
+      if (requestId !== addressRequest.current) {
+        return
+      }
+
+      console.error(
+        'Gagal mengambil alamat otomatis:',
+        error
+      )
+
+      setAddressError(
+        'Alamat belum berhasil ditemukan. ' +
+        'Coba klik titik lain atau isi alamat secara manual.'
+      )
+
     } finally {
+      clearTimeout(timeout)
+
       if (requestId === addressRequest.current) {
         setLoadingAddress(false)
       }
@@ -81,6 +144,8 @@ export default function Pos() {
   const t = calc({ items:f.cart, speed, delivery:f.delivery, discount, deliveryFee:C.deliveryFee })
   const received = Number(f.received) || 0
   const change = f.method==='tunai' && !f.payLater ? Math.max(0, received - t.total) : 0
+  const kurang = f.method==='tunai' && !f.payLater && t.total > 0 ? Math.max(0, t.total - received) : 0   // selisih bila uang diterima < tagihan
+  const kurangText = `Uang kurang : - Rp. ${kurang.toLocaleString('id-ID')}`
   // QRIS: kasir mengonfirmasi dana sudah masuk. Konfirmasi hanya berlaku untuk total yang sama.
   const qrisOk = t.total > 0 && f.qrisAmount === t.total
   const payment = f.payLater ? { status:'belum', method:'nanti', paid:0, change:0 }
@@ -136,14 +201,36 @@ export default function Pos() {
       <section className="card"><h2 className="font-bold text-indigo-700 mb-3">1. Data Pelanggan & Pengiriman</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <div><label className="lbl">Nama Pelanggan *</label><input className="inp" value={f.name} onChange={e=>set('name',e.target.value)} placeholder="Masukkan nama pelanggan..."/>{errs.name&&<div className="err">{errs.name}</div>}</div>
-          <div><label className="lbl">Nomor WhatsApp *</label><div className="flex gap-1"><span className="inp w-16 text-center">+62</span><input className="inp" inputMode="numeric" value={f.phone} onChange={e=>set('phone',e.target.value)} placeholder="8xxxxxxxxxx"/></div>{errs.phone&&<div className="err">{errs.phone}</div>}</div>
+          <div><label className="lbl">Nomor WhatsApp *</label><div className="flex gap-1"><span className="inp w-16 text-center">+62</span><input className="inp" type="tel" inputMode="numeric" maxLength={14} autoComplete="tel-national" value={f.phone} onChange={e=>set('phone',onlyDigits(e.target.value).slice(0,14))} placeholder="8xxxxxxxxxx"/></div>{errs.phone&&<div className="err">{errs.phone}</div>}</div>
           <div><label className="lbl">Pengambilan</label><div className="flex bg-slate-50 rounded-lg p-1">{[['outlet','Ambil di Outlet'],['kurir','Antar Kurir']].map(([v,l])=><button key={v} onClick={()=>set('delivery',v)} className={`flex-1 rounded-md py-1.5 text-sm ${f.delivery===v?'bg-white shadow font-semibold':'text-slate-500'}`}>{l}</button>)}</div></div>
           <div><label className="lbl">Kecepatan Layanan *</label><SpeedSelect value={f.speedId} onChange={v=>set('speedId',v)} speeds={C.speeds}/>{errs.speed&&<div className="err">{errs.speed}</div>}</div>
 
           {f.delivery === 'kurir' && (
             <div className="sm:col-span-2 space-y-3">
-              {/* Alamat di atas, peta di bawahnya */}
+              {/* Urutan: titik GPS (peta) dulu â†’ alamat terisi otomatis dari titik tersebut */}
               <div>
+                <label className="lbl">PINPOINT LOKASI GPS PETA <span className="font-normal text-slate-500">(geser pin atau klik pada peta)</span></label>
+                <LocationPicker
+                  value={f.loc}
+                  onChange={handleLocationChange}
+                  onFail={(v) => set('mapFailed', v)}
+                />
+
+{loadingAddress && (
+  <p className="text-xs text-indigo-600 mt-1">
+    Mengambil alamat dari titik peta...
+  </p>
+)}
+
+{addressError && (
+  <p className="text-xs text-red-600 mt-1">
+    {addressError}
+  </p>
+)}
+
+                {errs.loc && <div className="err">{errs.loc}</div>}
+              </div>
+                            <div>
                 <label className="lbl">Alamat Pengantaran *</label>
                 <textarea
                   className="inp"
@@ -159,16 +246,6 @@ export default function Pos() {
                 {errs.address && <div className="err">{errs.address}</div>}
               </div>
 
-              <div>
-                <label className="lbl">PINPOINT LOKASI GPS PETA <span className="font-normal text-slate-500">(geser pin atau klik pada peta)</span></label>
-                <LocationPicker
-                  value={f.loc}
-                  onChange={handleLocationChange}
-                  onFail={(v) => set('mapFailed', v)}
-                />
-                {loadingAddress && <p className="text-xs text-indigo-600 mt-1">Mengambil alamat dari titik peta...</p>}
-                {errs.loc && <div className="err">{errs.loc}</div>}
-              </div>
             </div>
           )}
 
@@ -180,10 +257,12 @@ export default function Pos() {
         <div className="flex gap-1 bg-slate-50 rounded-lg p-1 mb-3">{[['kiloan','Kiloan'],['satuan','Satuan']].map(([v,l])=><button key={v} onClick={()=>setTab(v)} className={`flex-1 rounded-md py-2 text-sm font-semibold ${tab===v?'bg-indigo-600 text-white':'text-slate-500'}`}>{l}</button>)}</div>
         {tab==='kiloan' ? <>
           <label className="lbl">INPUT BOBOT CUCIAN (KILOAN)</label>
-          <div className="flex items-center gap-2 mb-3"><input className="inp text-xl font-bold max-w-48" inputMode="decimal" value={weight} onChange={e=>setWeight(e.target.value)} placeholder="0,00"/><span className="text-xs text-slate-500">KG</span></div>{errs.weight&&<div className="err mb-2">{errs.weight}</div>}
-          <div className="grid sm:grid-cols-3 gap-3">{C.kiloan.map(s=>{const on=f.cart.some(i=>i.key===s.id); return <div key={s.id} className={`rounded-xl border-2 p-3 ${on?'border-indigo-500 bg-indigo-50':'border-slate-100'}`}>
-            <b className="text-sm">{s.name}</b><div className="text-xs text-slate-500">{s.desc}</div><div className="my-2 font-bold">{rp(s.price)} <span className="text-xs font-normal">/{s.unit}</span></div>
-            <button className={on?'btn w-full':'btn2 w-full'} onClick={()=>addKiloan(s)}>{on?'✓ Terpilih':'+ Pilih Layanan'}</button></div>})}</div></>
+          <div className="flex items-center gap-2 mb-3"><input className="inp text-xl font-bold max-w-48" inputMode="decimal" value={weight} onChange={e=>{ if (isDecimalInput(e.target.value)) setWeight(e.target.value) }} placeholder="0,00"/><span className="text-xs text-slate-500">KG</span></div>{errs.weight&&<div className="err mb-2">{errs.weight}</div>}
+          <div className="grid sm:grid-cols-3 gap-3">{C.kiloan.map(s=>{const on=f.cart.some(i=>i.key===s.id); return <button type="button" key={s.id} onClick={()=>addKiloan(s)} className={`group text-left rounded-xl border-2 p-3 transition-colors ${on?'border-indigo-500 bg-indigo-50':'border-slate-100 hover:border-indigo-300'}`}>
+            <div className="flex items-start justify-between gap-2"><b className="text-sm">{s.name}</b><span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-indigo-600">{s.unit}</span></div>
+            <div className="text-xs text-slate-500">{s.desc}</div>
+            <div className="mt-2 text-sm font-bold">{rp(s.price)} <span className="text-xs font-normal">/{s.unit}</span></div>
+            <div className={`mt-2 text-center transition-colors ${on?'btn':'btn2 group-hover:!bg-indigo-200 group-hover:!border-indigo-200 group-hover:!text-indigo-800'}`}>{on?'âœ“ Terpilih':'Pilih Layanan'}</div></button>})}</div></>
         : <div className="grid sm:grid-cols-3 gap-3">{C.satuan.map(c=><button key={c.cat} onClick={()=>setSatuan(c.cat)} className="group text-left rounded-xl border-2 border-slate-100 hover:border-indigo-300 p-3">
             <div className="flex items-start justify-between gap-2"><b className="text-sm">{c.cat}</b><span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-indigo-600">{c.unit}</span></div>
             <div className="text-xs text-slate-500">{c.items.map(i=>i.name).join(', ')}</div>
@@ -191,7 +270,7 @@ export default function Pos() {
             {/* saat kursor melayang di kartu, tombol berubah ungu muda */}
             <div className="btn2 mt-2 text-center transition-colors group-hover:!bg-indigo-200 group-hover:!border-indigo-200 group-hover:!text-indigo-800">Pilih Layanan</div></button>)}</div>}
         <h3 className="font-bold mt-5 mb-2">Keranjang Belanja</h3>
-        {f.cart.length ? f.cart.map(i=><div key={i.key} className="flex items-center justify-between border rounded-lg p-2 mb-2 text-sm"><div><b>{i.name}</b> <span className="text-[10px] bg-indigo-100 text-indigo-700 rounded px-1">{i.type}</span><div className="text-xs text-slate-500">{i.qty} {i.unit} × {rp(i.price)}</div></div>
+        {f.cart.length ? f.cart.map(i=><div key={i.key} className="flex items-center justify-between border rounded-lg p-2 mb-2 text-sm"><div><b>{i.name}</b> <span className="text-[10px] bg-indigo-100 text-indigo-700 rounded px-1">{i.type}</span><div className="text-xs text-slate-500">{i.qty} {i.unit} Ã— {rp(i.price)}</div></div>
           <div className="flex items-center gap-3"><b>{rp(Math.round(i.price*i.qty))}</b><button aria-label="Hapus" onClick={()=>setF(p=>({...p,cart:p.cart.filter(x=>x.key!==i.key)}))}><Trash2 size={15} className="text-red-500"/></button></div></div>)
           : <div className="text-center text-sm text-slate-400 py-6 border border-dashed rounded-lg">Keranjang Belanja Kosong<br/>Pilih layanan di atas untuk menambah transaksi</div>}
         {errs.cart&&<div className="err">{errs.cart}</div>}
@@ -204,7 +283,8 @@ export default function Pos() {
           <div><label className="lbl">Pilih Metode Bayar</label><div className="flex bg-slate-50 rounded-lg p-1">{[['tunai','Tunai / Cash'],['qris','QRIS']].map(([v,l])=><button key={v} onClick={()=>setF(p=>({...p,method:v,qrisAmount:null}))} className={`flex-1 rounded-md py-1.5 text-sm ${f.method===v?'bg-white shadow font-semibold':'text-slate-500'}`}>{l}</button>)}</div></div>
           {f.method === 'tunai' ? (
             <div><label className="lbl">Nominal Uang Diterima (Rp)</label>
-              <input className="inp w-full" inputMode="numeric" value={f.received} onChange={(e) => set('received', e.target.value.replace(/\D/g, ''))} placeholder="0"/></div>
+              <input className="inp w-full" inputMode="numeric" value={f.received} onChange={(e) => set('received', e.target.value.replace(/\D/g, ''))} placeholder="0"/>
+              {kurang > 0 && <div role="alert" className="mt-1 text-xs font-bold text-red-600">{kurangText}</div>}</div>
           ) : (
             <div><label className="lbl">Konfirmasi Pembayaran QRIS</label>
               <label className="flex items-center gap-2 text-sm rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
@@ -216,26 +296,22 @@ export default function Pos() {
         <DiscountSelect value={f.discountId} onChange={v=>set('discountId',v)} discounts={C.discounts} subtotal={t.subtotal}/>
         {f.cart.length > 0 && !t.discOk && <div className="err">Syarat promo belum terpenuhi, diskon tidak diterapkan.</div>}
         {errs.pay&&<div className="err">{errs.pay}</div>}
-        <div className="flex flex-wrap justify-between gap-2 bg-slate-50 rounded-lg p-3 mt-3 text-sm font-bold"><span>TAGIHAN: <span className="text-indigo-700">{rp(t.total)}</span></span><span className="bg-green-100 text-green-700 rounded px-2">KEMBALIAN KASIR: {rp(change)}</span></div>
+        <div className="flex flex-wrap justify-between gap-2 bg-slate-50 rounded-lg p-3 mt-3 text-sm font-bold"><span>TAGIHAN: <span className="text-indigo-700">{rp(t.total)}</span></span>{kurang > 0 ? <span className="bg-red-100 text-red-700 rounded px-2">{kurangText}</span> : <span className="bg-green-100 text-green-700 rounded px-2">KEMBALIAN KASIR: {rp(change)}</span>}</div>
         <div className="flex items-center justify-between mt-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.notify} onChange={e=>set('notify',e.target.checked)}/>Kirim Notifikasi WhatsApp</label>
           <button className="btn" disabled={busy} onClick={submit}>{session ? 'Selesai & Cetak Nota' : 'Masuk untuk Menyimpan'}</button></div></section>
     </div>
 
-    <aside className="space-y-3 lg:sticky lg:top-20">
-      <div className="text-sm font-bold">🧾 Pratinjau Struk</div>
+    <aside className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto">
+      <div className="text-sm font-bold">ðŸ§¾ Pratinjau Struk</div>
       <Receipt order={draft} printable={!saved}/>
       <button className="btn2 w-full flex items-center justify-center gap-2" disabled={!f.cart.length} onClick={()=>window.print()}><Printer size={14}/>Cetak Ulang Nota</button>
     </aside>
 
-    {/* Footer POS — identitas Kasir di kiri dan Reset Form di kanan. */}
-    <footer className="lg:col-span-2 -mx-4 mt-4 px-4 py-3 border-t border-slate-200 bg-white print:hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-slate-600">Kasir: {session?.cashier?.name || 'Belum Login'}</span>
-        <button className="btn2 text-red-600 flex items-center justify-center gap-2" onClick={()=>setConfirmReset(true)}>
-          <RotateCcw size={14}/>Reset Form
-        </button>
-      </div>
-    </footer>
+    {/* Footer POS â€” menempel di bawah layar; kiri: kasir, kanan: Reset Form */}
+    <StickyFooter>
+      <span>Kasir: <b>{session?.cashier?.name || 'Belum Login'}</b></span>
+      <button className="btn2 text-red-600 flex items-center justify-center gap-2 !py-1.5" onClick={()=>setConfirmReset(true)}><RotateCcw size={14}/>Reset Form</button>
+    </StickyFooter>
 
     {satuan && <SatuanModal cat={C.satuan.find(c=>c.cat===satuan)} onClose={()=>setSatuan(null)} onAdd={addSatuan}/>}
     {confirmReset && <Modal title="Reset Form?" onClose={()=>setConfirmReset(false)}><p className="text-sm text-slate-500">Data transaksi yang belum disimpan akan dihapus.</p><div className="flex justify-end gap-2 mt-4"><button className="btn2" onClick={()=>setConfirmReset(false)}>Batal</button><button className="btn bg-red-600 hover:bg-red-700" onClick={()=>{setConfirmReset(false);reset()}}>Ya, Reset Form</button></div></Modal>}
@@ -249,10 +325,11 @@ export default function Pos() {
 
 function SatuanModal({ cat, onClose, onAdd }) {
   const [q, setQ] = useState({}), [err, setErr] = useState('')
-  return <Modal title={`Pilihan Layanan — ${cat.cat}`} onClose={onClose}>
+  return <Modal title={`Pilihan Layanan â€” ${cat.cat}`} onClose={onClose}>
     {cat.items.map(i=><div key={i.id} className="flex items-center justify-between py-2 border-b text-sm"><div><b>{i.name}</b><div className="text-xs text-slate-500">{rp(i.price)} /{cat.unit}</div></div>
-      <input type="number" min="0" step={cat.unit==='m²'?'0.1':'1'} className="inp w-24" value={q[i.id]||''} placeholder="0" onChange={e=>setQ({...q,[i.id]:e.target.value})}/></div>)}
+      <input type="number" min="0" step={cat.unit==='mÂ²'?'0.1':'1'} className="inp w-24" value={q[i.id]||''} placeholder="0" onChange={e=>setQ({...q,[i.id]:e.target.value})}/></div>)}
     {err&&<div className="err">{err}</div>}
     <div className="flex justify-end gap-2 mt-4"><button className="btn2" onClick={onClose}>Batal</button><button className="btn" onClick={()=>{ if(!onAdd(q)) setErr('Isi jumlah lebih besar dari nol') }}>+ Tambahkan ke Keranjang</button></div>
   </Modal>
 }
+

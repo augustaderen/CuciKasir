@@ -21,6 +21,12 @@ export function calc({ items, speed, delivery, discount, deliveryFee }) {
   return { subtotal, extra, ship, disc, discOk: st.ok, total: Math.max(0, subtotal+extra+ship-disc) }
 }
 
+// ---------- Input angka ----------
+export const onlyDigits = v => String(v ?? '').replace(/\D/g, '')
+// Bobot/jumlah: maks. 3 digit bulat + 2 desimal, pemisah koma atau titik. Dipakai untuk MEMBLOKIR ketikan huruf/simbol.
+export const isDecimalInput = v => /^\d{0,3}([.,]\d{0,2})?$/.test(v)
+export const isQtyInput = (v, unit) => unit === 'pcs' ? /^\d{0,3}$/.test(v) : isDecimalInput(v)
+
 // ---------- Telepon ----------
 export const normPhone = v => String(v ?? '').replace(/\D/g,'').replace(/^0/,'').replace(/^62/,'')
 export const validPhone = v => /^8\d{8,12}$/.test(normPhone(v))
