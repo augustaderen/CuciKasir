@@ -178,4 +178,65 @@ class CourierController extends Controller
             'data' => array_merge($payload, ['order_status' => $order->status]),
         ]);
     }
+
+    /**
+     * Upload foto bukti serah terima pengantaran (Poin 17)
+     */
+    public function uploadProof(Request $request, $id)
+    {
+        $order = Order::find($id);
+
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
+        }
+
+        $request->validate([
+            'proof_image' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+        ]);
+
+        $path = $request->file('proof_image')->store('delivery-proofs', 'public');
+
+        $order->delivery_proof_path = $path;
+        $order->status = 'diambil';
+        $order->payment_status = 'lunas';
+        $order->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bukti pengantaran berhasil diunggah dan pesanan selesai.',
+            'data' => [
+                'order_id' => $order->id,
+                'invoice_number' => $order->invoice_number,
+                'status' => $order->status,
+                'delivery_proof_url' => asset('storage/' . $path),
+            ],
+        ]);
+    }
+
+    /**
+     * Ambil detail & URL foto bukti pengantaran untuk pop-up Lihat Bukti (Poin 18)
+     */
+    public function getProof($id)
+    {
+        $order = Order::find($id);
+
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
+        }
+
+        if (!$order->delivery_proof_path) {
+            return response()->json(['success' => false, 'message' => 'Bukti pengantaran belum tersedia.'], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'order_id' => $order->id,
+                'invoice_number' => $order->invoice_number,
+                'customer_name' => $order->customer_name,
+                'status' => $order->status,
+                'delivery_proof_url' => asset('storage/' . $order->delivery_proof_path),
+            ],
+        ]);
+    }
 }

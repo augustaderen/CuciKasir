@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import Modal from './Modal'
 import { useApp } from '../context/AppContext'
-import { DEMO } from '../services'
-import { DEMO_CASHIERS } from '../mocks/data'
 export default function LoginModal() {
   const { login, closeLogin } = useApp()
   const [code, setCode] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
@@ -20,7 +18,5 @@ export default function LoginModal() {
       {err && <div className="err" role="alert">{err}</div>}
       <button className="btn w-full mt-3" disabled={busy}>{busy?'Memeriksa...':'Masuk Sekarang'}</button>
     </form>
-    {DEMO && <div className="mt-4 text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-800">
-      <b>DEMO MODE – simulasi lokal, bukan autentikasi produksi.</b> Kode contoh: {DEMO_CASHIERS.map(c=>c.code).join(', ')}</div>}
   </Modal>
 }

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { Plus, ClipboardList, History, Bike, LogOut, LogIn, ChevronDown } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { DEMO } from '../services'
 import { LOGO } from '../utils/brand'
 import Modal from './Modal'
 
@@ -31,10 +30,8 @@ export default function Navbar() {
             : <span aria-hidden="true">🏪</span>}
           <span>{o.name} - {o.branch}</span>
         </div>}
-
+  
         <Link to="/" className="hidden sm:block text-xs font-semibold text-indigo-600 hover:underline">Ganti Peran</Link>
-
-        {DEMO && <span className="text-[10px] font-bold bg-amber-100 text-amber-800 rounded px-2 py-0.5">DEMO MODE</span>}
       </div>
 
       {/* Tengah: menu (urutan: Transaksi Baru, Antrean Cucian, Pengantaran, Riwayat) */}

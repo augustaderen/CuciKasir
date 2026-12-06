@@ -101,7 +101,6 @@ export default function Shell() {
           <div className="mx-[18px] mt-[18px] sm:mx-[34px]">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
               <span>Mode pratinjau: Anda belum masuk. Pengaturan hanya bisa dilihat; mengisi atau mengubah data aktif setelah login admin.</span>
-              <Link to="/admin/masuk" className="btn-primary h-[32px] px-4 !text-[12px]">Masuk</Link>
             </div>
           </div>
         )}
