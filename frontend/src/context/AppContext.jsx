@@ -63,10 +63,21 @@ export function AppProvider({ children }) {
     if (!o.dispatch?.courierId) return setError('Pilih kurir terlebih dahulu.')
     return patchOrder(o.id, { dispatch: { ...o.dispatch, status:'dikirim', sentAt: new Date().toISOString() } })
   }
-  const finishDelivery = (o, { cod } = {}) => {
+  // proof = { receivedBy, photoReceipt, photoPayment } (foto dalam bentuk data URL). Melempar error bila gagal agar modal tetap terbuka.
+  const finishDelivery = async (o, { cod, proof } = {}) => {
     if (o.dispatch?.status !== 'dikirim' || !canMove(o, 'selesai')) return setError('Pesanan belum dikirim ke kurir.')
-    const patch = { status:'selesai', dispatch: { ...o.dispatch, status:'diantar', deliveredAt: new Date().toISOString() } }
+    let saved = null
+    try { if (proof) saved = await svc.uploadProof(o.id, proof) } catch (e) { setError('Gagal mengunggah bukti: ' + e.message); throw e }
+    const now = new Date().toISOString()
+    const patch = { status:'selesai', dispatch: { ...o.dispatch, status:'diantar', deliveredAt: now,
+      proof: saved ? { ...saved, receivedBy: proof.receivedBy, cod: !!cod, at: now } : o.dispatch.proof } }
     if (cod && o.payment.status !== 'lunas') patch.payment = { ...o.payment, status:'lunas', paid:o.totals.total, method:'tunai' }
+    return patchOrder(o.id, patch)
+  }
+
+  // Edit pesanan: hanya saat masih "Antrean Masuk". Backend wajib memvalidasi ulang status & menghitung ulang total.
+  const editOrder = (o, patch) => {
+    if (o.status !== 'masuk') return setError('Pesanan hanya bisa diedit saat masih di Antrean Masuk.')
     return patchOrder(o.id, patch)
   }
 
@@ -75,6 +86,6 @@ export function AppProvider({ children }) {
     session, ready, catalog, catalogFailed, orders, refresh,
     loginOpen, openLogin: () => setLoginOpen(true), closeLogin: () => setLoginOpen(false),
     login, logout, createOrder, setStatus, markPaid, canMove, canCancel,
-    assignCourier, sendToCourier, finishDelivery,
+    assignCourier, sendToCourier, finishDelivery, editOrder,
   }}>{children}</Ctx.Provider>
 }

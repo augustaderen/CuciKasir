@@ -20,7 +20,7 @@ export default function App() {
       {/* Halaman bisa dilihat tanpa login; login hanya muncul saat diminta (tombol "Masuk"). */}
       {!session && loginOpen && <LoginModal />}
 
-      <main className="w-full flex-1 px-4 sm:px-6 lg:px-8 py-5">
+      <main className="w-full flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-24">
         {!session && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
             <span className="flex items-center gap-2"><Eye size={16} />Mode pratinjau: Anda belum masuk. Transaksi, antrean, riwayat, dan pengantaran baru aktif setelah login kasir.</span>

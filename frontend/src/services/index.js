@@ -41,6 +41,8 @@ const demo = {
     const o = read(ordKey(outletId), []).map(x => x.id === id ? { ...x, ...patch } : x); write(ordKey(outletId), o); return wait(o)
   },
   nextInvoice(outletId, orders) { return issueInvoice(outletId, orders, localStorage) },
+  // Bukti pengantaran: di DEMO foto disimpan sebagai data URL (sudah dikompres) di localStorage.
+  async uploadProof(_orderId, p) { return wait({ photoReceipt: p.photoReceipt, photoPayment: p.photoPayment || null }) },
   async notify() { return { mode:'manual' } }, // DEMO: pengguna kirim sendiri lewat tautan wa.me
 }
 
@@ -55,5 +57,14 @@ const api = {
   async updateOrder(_outletId, id, patch) { await http.patch(`/orders/${id}`, patch); return api.listOrders() },
   async notify(o) { const { data } = await http.post('/notifications/whatsapp', { transactionId:o.id }); return data }, // via backend; token WA tidak di frontend
   nextInvoice: () => null, // nomor nota dibuat backend
+  // DRAFT kontrak: POST multipart ke /orders/:id/delivery-proof → { photo_receipt_url, photo_payment_url? }
+  async uploadProof(orderId, p) {
+    const fd = new FormData()
+    fd.append('received_by', p.receivedBy)
+    fd.append('photo_receipt', await (await fetch(p.photoReceipt)).blob(), 'receipt.jpg')
+    if (p.photoPayment) fd.append('photo_payment', await (await fetch(p.photoPayment)).blob(), 'payment.jpg')
+    const { data } = await http.post(`/orders/${orderId}/delivery-proof`, fd)
+    return { photoReceipt: data.photo_receipt_url, photoPayment: data.photo_payment_url ?? null }
+  },
 }
 export const svc = DEMO ? demo : api

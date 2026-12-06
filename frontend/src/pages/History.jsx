@@ -29,8 +29,7 @@ export default function History() {
       <div className={`mt-1 text-[10px] font-bold ${subTone}`}>{sub}</div></div>
     <span className={`grid h-8 w-8 place-items-center rounded-lg ${tone}`}><I size={16}/></span></div>
   return <div className="space-y-4">
-    <div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-100 text-indigo-600"><FileText size={16}/></span>
-      <div><h1 className="font-bold text-lg leading-tight">Riwayat Transaksi</h1><p className="text-xs text-slate-500">Rekap transaksi tersimpan, pembayaran, dan progres laundry</p></div></div>
+    <div><h1 className="font-bold text-lg leading-tight">Riwayat Transaksi</h1><p className="text-xs text-slate-500">Rekap transaksi tersimpan, pembayaran, dan progres laundry</p></div>
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <Stat l="TOTAL TRANSAKSI" v={rp(sum(live))} sub={`${live.length} Nota`} icon={FileText} bar="border-l-indigo-500" tone="bg-indigo-50 text-indigo-600" subTone="text-indigo-600"/>
       <Stat l="PEMBAYARAN CASH" v={rp(sum(cash))} sub={`${cash.length} Nota Tunai`} icon={Banknote} bar="border-l-emerald-500" tone="bg-emerald-50 text-emerald-600" subTone="text-emerald-600"/>

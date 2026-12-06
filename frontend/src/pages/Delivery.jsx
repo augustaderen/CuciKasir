@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bike, Clock, Truck, CheckCircle2, ListChecks, Search, Copy, Send, MapPin, Hourglass, UserRound, FileText } from 'lucide-react'
+import { Bike, Clock, Truck, CheckCircle2, ListChecks, Search, Copy, Send, MapPin, Hourglass, FileText } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { rp, fmtTime, fmtDate, fmtLocal, sameDay } from '../utils/money'
+import { rp, fmtTime, fmtLocal, sameDay } from '../utils/money'
 import { deliveryStage, STAGE_LABEL } from '../utils/delivery'
 import { buildCourierMessage, courierWaLink, mapsLink, codAmount } from '../utils/whatsapp'
-import Modal from '../components/Modal'
+import StickyFooter from '../components/StickyFooter'
+import DeliveryProofModal from '../components/DeliveryProofModal'
+import ProofViewModal from '../components/ProofViewModal'
 
 const STAGE_CLS = { proses:'bg-amber-100 text-amber-700', siap:'bg-indigo-100 text-indigo-700', dikirim:'bg-purple-100 text-purple-700', selesai:'bg-green-100 text-green-700' }
 const GREEN = 'bg-emerald-600 hover:bg-emerald-700'
@@ -12,11 +14,11 @@ const REFRESH_MS = 30000
 
 export default function Delivery() {
   const { session, orders, catalog: C, setStatus, canMove, assignCourier, sendToCourier, finishDelivery, refresh } = useApp()
-  const [tab, setTab] = useState('all'), [q, setQ] = useState(''), [codFor, setCodFor] = useState(null), [proof, setProof] = useState(null), [notice, setNotice] = useState('')
+  const [tab, setTab] = useState('all'), [q, setQ] = useState(''), [finishFor, setFinishFor] = useState(null), [proof, setProof] = useState(null), [notice, setNotice] = useState('')
   const couriers = C.couriers || []
   const courierOf = o => couriers.find(c => c.id === o.dispatch?.courierId)
 
-  // Auto-refresh tiap 30 detik (memuat ulang data dari backend).
+  // Auto-refresh tiap 30 detik (di mode API memuat ulang dari backend).
   useEffect(() => { const t = setInterval(refresh, REFRESH_MS); return () => clearInterval(t) }, [refresh])
 
   const list = useMemo(() => orders.map(o => ({ o, st: deliveryStage(o) })).filter(x => x.st), [orders])
@@ -36,7 +38,6 @@ export default function Delivery() {
     sendToCourier(o)
     setNotice(`WhatsApp ke ${c.name} dibuka. Pesan BELUM terkirim sampai Anda menekan Kirim di WhatsApp.`)
   }
-  const finish = o => codAmount(o) > 0 ? setCodFor(o) : finishDelivery(o)
 
   const Stat = ({ l, v, unit, sub, icon: I, tone }) => <div className="card">
     <div className="flex items-start justify-between"><div className="text-[11px] font-semibold tracking-wide text-slate-500">{l}</div><span className={`w-7 h-7 grid place-items-center rounded-lg ${tone}`}><I size={15}/></span></div>
@@ -57,14 +58,12 @@ export default function Delivery() {
     if (st === 'dikirim') return <>
       <button className="btn2 flex items-center gap-1.5" onClick={() => copyFormat(o)}><Copy size={14}/>Salin Format</button>
       <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700"><Truck size={14}/>Sedang Dikirim</span>
-      <button className="btn flex items-center gap-1.5" onClick={() => finish(o)}><CheckCircle2 size={14}/>Selesai Diantar</button></>
+      <button className="btn flex items-center gap-1.5" onClick={() => setFinishFor(o)}><CheckCircle2 size={14}/>Selesai Diantar</button></>
     return <button className="btn2 flex items-center gap-1.5" onClick={() => setProof(o)}><FileText size={14}/>Lihat Bukti</button>
   }
 
   return <div className="space-y-4">
-    <div className="card !p-4 flex items-center gap-3">
-      <span className="w-10 h-10 grid place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Bike size={20}/></span>
-      <h1 className="font-bold text-xl">Pengantaran & Dispatch Kurir (WhatsApp)</h1></div>
+    <h1 className="font-bold text-xl">Pengantaran & Dispatch Kurir</h1>
 
     <div className="grid sm:grid-cols-3 gap-3">
       <Stat l="PESANAN DIPROSES" v={count('proses')} unit="Nota" sub="Sedang dikerjakan dapur" icon={Clock} tone="bg-amber-50 text-amber-500"/>
@@ -101,26 +100,16 @@ export default function Delivery() {
     })}
       {!rows.length && <div className="card text-center text-slate-400 py-10">{session ? 'Tidak ada pesanan pengantaran pada filter ini.' : 'Masuk dengan kode kasir untuk melihat pesanan pengantaran.'}</div>}</div>
 
-    <div className="card !p-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 text-xs text-slate-600">
+    {/* Footer status — menempel di bawah layar */}
+    <StickyFooter>
       <span>Kasir: <b>{session?.cashier?.name || '-'}</b></span>
       <span>Outlet: <b>{session ? `${session.outlet.name} (${session.outlet.branch})` : '-'}</b></span>
       <span className="font-semibold text-indigo-700">Status Pengantaran: {active} Pesanan Aktif</span>
-      <span>Auto-refresh {REFRESH_MS / 1000} dtk</span></div>
+      <span>Auto-refresh {REFRESH_MS / 1000} dtk</span>
+    </StickyFooter>
 
-    {codFor && <Modal title="Selesai Diantar (COD)" onClose={() => setCodFor(null)}>
-      <p className="text-sm text-slate-600">Nota #{codFor.invoice} belum lunas. Pastikan kurir sudah menerima uang <b>{rp(codAmount(codFor))}</b> dari {codFor.customer.name}.</p>
-      <div className="flex justify-end gap-2 mt-4"><button className="btn2" onClick={() => setCodFor(null)}>Batal</button>
-        <button className={`btn ${GREEN}`} onClick={() => { finishDelivery(codFor, { cod: true }); setCodFor(null) }}>Ya, Selesai & Tandai Lunas</button></div></Modal>}
-
-    {proof && <Modal title={`Bukti Pengantaran #${proof.invoice}`} onClose={() => setProof(null)}>
-      <dl className="text-sm space-y-1.5">
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">Penerima</dt><dd className="font-semibold">{proof.customer.name}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">Alamat</dt><dd className="text-right">{proof.address || '-'}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">Kurir</dt><dd className="inline-flex items-center gap-1 font-semibold"><UserRound size={13}/>{courierOf(proof)?.name || '-'}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">Dikirim</dt><dd>{proof.dispatch?.sentAt ? fmtDate(proof.dispatch.sentAt) : '-'}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">Diterima</dt><dd>{proof.dispatch?.deliveredAt ? fmtDate(proof.dispatch.deliveredAt) : '-'}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-slate-500">Pembayaran</dt><dd className="font-semibold">{proof.payment.status === 'lunas' ? 'Lunas' : 'Belum lunas'}</dd></div></dl>
-      <p className="mt-3 rounded-lg bg-slate-50 p-2 text-xs text-slate-500">Foto/tanda tangan bukti belum tersedia di versi ini; menunggu kontrak API backend.</p>
-      <div className="flex justify-end mt-4"><button className="btn2" onClick={() => setProof(null)}>Tutup</button></div></Modal>}
+    {finishFor && <DeliveryProofModal order={finishFor} courier={courierOf(finishFor)} onClose={() => setFinishFor(null)}
+      onSubmit={async data => { await finishDelivery(finishFor, { cod: codAmount(finishFor) > 0, proof: data }); setFinishFor(null) }}/>}
+    {proof && <ProofViewModal order={proof} courier={courierOf(proof)} onClose={() => setProof(null)}/>}
   </div>
 }

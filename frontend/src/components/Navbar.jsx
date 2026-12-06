@@ -30,11 +30,11 @@ export default function Navbar() {
             : <span aria-hidden="true">🏪</span>}
           <span>{o.name} - {o.branch}</span>
         </div>}
-  
+
         <Link to="/" className="hidden sm:block text-xs font-semibold text-indigo-600 hover:underline">Ganti Peran</Link>
       </div>
 
-      {/* Tengah: menu (urutan: Transaksi Baru, Antrean Cucian, Pengantaran, Riwayat) */}
+      {/* Tengah: menu */}
       <nav className="order-last w-full overflow-x-auto md:order-none md:w-auto md:mx-auto flex gap-1 bg-slate-50 rounded-xl p-1">
         <NavLink to="/kasir" end className={cls}><Plus size={16} />Transaksi Baru</NavLink>
         <NavLink to="/kasir/antrean" className={cls}><ClipboardList size={16} />Antrean Cucian</NavLink>
