@@ -20,8 +20,8 @@ export default function Navbar() {
       {/* Kiri: logo + outlet */}
       <div className="flex items-center gap-3 shrink-0">
         <div className="flex items-center gap-2">
-          <img src={LOGO} alt="Logo CuciKasir" className="w-9 h-9 object-contain" />
-          <span className="font-extrabold text-indigo-700 text-lg">CuciKasir</span>
+          <img src={LOGO} alt="Logo KasirCuci" className="w-9 h-9 object-contain" />
+          <span className="font-extrabold text-indigo-700 text-lg">KasirCuci</span>
         </div>
 
         {o && <div className="hidden sm:flex items-center gap-2 text-xs border rounded-lg px-2 py-1 bg-slate-50">

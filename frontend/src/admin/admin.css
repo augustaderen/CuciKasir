@@ -68,3 +68,12 @@
   html.popup-open .fixed.inset-0 { position: static !important; background: none !important; }
   html.popup-open [role='dialog'] { position: absolute; left: 0; top: 0; width: 80mm; max-width: none; max-height: none; overflow: visible; border: 0; box-shadow: none; padding: 0; }
 }
+
+/* Mode tamu (belum login): tombol dan isian di dalam <Gate> tampak nonaktif, tab tetap bisa dibuka untuk melihat-lihat */
+.admin-root fieldset:disabled :is(button, input, select, textarea) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.admin-root button:disabled {
+  cursor: not-allowed;
+}

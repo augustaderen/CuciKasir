@@ -10,7 +10,11 @@ export const useToast = () => useContext(ToastCtx)
 export function ToastProvider({ children }) {
   const [msg, setMsg] = useState(null)
   const timer = useRef()
+  const last = useRef({ m: '', t: 0 })
   const toast = useCallback((m) => {
+    const now = Date.now()
+    if (last.current.m === m && now - last.current.t < 600) return // cegah notif ganda (Enter lalu blur)
+    last.current = { m, t: now }
     setMsg(m)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setMsg(null), 2600)
