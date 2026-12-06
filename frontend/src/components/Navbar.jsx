@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { Plus, ClipboardList, History, Bike, LogOut, LogIn, ChevronDown } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { DEMO } from '../services'
@@ -32,15 +32,17 @@ export default function Navbar() {
           <span>{o.name} - {o.branch}</span>
         </div>}
 
+        <Link to="/" className="hidden sm:block text-xs font-semibold text-indigo-600 hover:underline">Ganti Peran</Link>
+
         {DEMO && <span className="text-[10px] font-bold bg-amber-100 text-amber-800 rounded px-2 py-0.5">DEMO MODE</span>}
       </div>
 
       {/* Tengah: menu (urutan: Transaksi Baru, Antrean Cucian, Pengantaran, Riwayat) */}
       <nav className="order-last w-full overflow-x-auto md:order-none md:w-auto md:mx-auto flex gap-1 bg-slate-50 rounded-xl p-1">
-        <NavLink to="/" end className={cls}><Plus size={16} />Transaksi Baru</NavLink>
-        <NavLink to="/antrean" className={cls}><ClipboardList size={16} />Antrean Cucian</NavLink>
-        <NavLink to="/pengantaran" className={cls}><Bike size={16} />Pengantaran</NavLink>
-        <NavLink to="/riwayat" className={cls}><History size={16} />Riwayat</NavLink>
+        <NavLink to="/kasir" end className={cls}><Plus size={16} />Transaksi Baru</NavLink>
+        <NavLink to="/kasir/antrean" className={cls}><ClipboardList size={16} />Antrean Cucian</NavLink>
+        <NavLink to="/kasir/pengantaran" className={cls}><Bike size={16} />Pengantaran</NavLink>
+        <NavLink to="/kasir/riwayat" className={cls}><History size={16} />Riwayat</NavLink>
       </nav>
 
       {/* Kanan: akun */}

@@ -10,6 +10,8 @@
     "test": "node --test tests/core.test.js"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.1.0",
+    "@fontsource/plus-jakarta-sans": "^5.1.0",
     "axios": "^1.7.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
