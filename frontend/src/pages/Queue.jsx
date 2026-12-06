@@ -30,10 +30,10 @@ export default function Queue() {
     const kurir = o.delivery === 'kurir'
     if (o.status === 'masuk' && canMove(o, 'proses')) return { label:'Proses', run:() => setStatus(o, 'proses') }
     if (o.status === 'proses' && canMove(o, 'siap')) return kurir
-      ? { label:'Tugaskan Kurir', run: async () => { await setStatus(o, 'siap'); nav('/pengantaran') } }
+      ? { label:'Tugaskan Kurir', run: async () => { await setStatus(o, 'siap'); nav('/kasir/pengantaran') } }
       : { label:'Siap Ambil', cls:GREEN, run:() => setStatus(o, 'siap') }
     if (o.status === 'siap') return kurir
-      ? { label: o.dispatch?.status === 'dikirim' ? 'Pantau Kurir' : 'Tugaskan Kurir', run:() => nav('/pengantaran') }
+      ? { label: o.dispatch?.status === 'dikirim' ? 'Pantau Kurir' : 'Tugaskan Kurir', run:() => nav('/kasir/pengantaran') }
       : canMove(o, 'selesai') ? { label:'Tandai Selesai', cls:GREEN, run:() => setStatus(o, 'selesai') } : null
     return null
   }
