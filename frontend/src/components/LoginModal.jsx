@@ -12,7 +12,7 @@ export default function LoginModal() {
     setBusy(true); setErr('')
     try { await login(code) } catch (x) { setErr(x.response?.data?.message || x.message) } finally { setBusy(false) }
   }
-  return <Modal title="Masuk ke CuciKasir" onClose={closeLogin}>
+  return <Modal title="Masuk ke KasirCuci" onClose={closeLogin}>
     <form onSubmit={submit}>
       <p className="text-sm text-slate-500 mb-3">Gunakan kode akses kasir dari Admin untuk memulai shift.</p>
       <label className="lbl">Kode Unik Kasir</label>

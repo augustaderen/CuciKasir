@@ -4,7 +4,7 @@ export const OUTLETS = {
   'KSR-1001': { id:'OUT-02', code:'Outlet 02', name:'Cahaya Laundry', branch:'Cabang Timur', address:'Jl. Melati No. 5, Bandung', phone:'0813-1111-2222', logo:null },
 }
 // Dipakai saat halaman dilihat TANPA login (mode pratinjau). Bukan outlet sungguhan.
-export const GUEST_OUTLET = { id:'GUEST', code:'-', name:'CuciKasir', branch:'Pratinjau', address:'Masuk untuk menampilkan alamat outlet', phone:'-', logo:null }
+export const GUEST_OUTLET = { id:'GUEST', code:'-', name:'KasirCuci', branch:'Pratinjau', address:'Masuk untuk menampilkan alamat outlet', phone:'-', logo:null }
 // DEMO ONLY – bukan autentikasi produksi.
 export const DEMO_CASHIERS = [
   { code:'KSR-8492', name:'Rina Sari' },

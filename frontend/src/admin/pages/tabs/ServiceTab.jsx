@@ -133,7 +133,7 @@ function Speeds() {
             <div key={r.id} className={`grid ${COLS} items-center border-b border-slate-100 py-[14px] last:border-b-0`}>
               <div className="pl-[109px]">
                 {edit === r.id ? (
-                  <input autoFocus value={r.name} onChange={(e) => upd(r.id, { name: e.target.value })} onBlur={() => setEdit(null)} onKeyDown={(e) => e.key === 'Enter' && setEdit(null)} className="h-[34px] w-full rounded-lg border border-indigo-400 px-2.5 text-[13.5px] font-bold outline-none ring-2 ring-indigo-100" />
+                  <input autoFocus value={r.name} onChange={(e) => upd(r.id, { name: e.target.value })} onBlur={() => { setEdit(null); toast('Kecepatan layanan berhasil diperbarui') }} onKeyDown={(e) => e.key === 'Enter' && (setEdit(null), toast('Kecepatan layanan berhasil diperbarui'))} className="h-[34px] w-full rounded-lg border border-indigo-400 px-2.5 text-[13.5px] font-bold outline-none ring-2 ring-indigo-100" />
                 ) : (
                   <span className="text-[12px] font-semibold text-slate-900">{r.name}</span>
                 )}
@@ -310,7 +310,7 @@ function KiloanCatalog() {
           <div key={s.id} className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 py-[17px] pl-[14px] pr-[16px]">
             <div className="min-w-0">
               {edit === s.id ? (
-                <input autoFocus value={s.name} onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} onBlur={() => setEdit(null)} onKeyDown={(e) => e.key === 'Enter' && setEdit(null)} className="h-[30px] w-[360px] max-w-full rounded-md border border-indigo-400 px-2 text-[13.5px] font-bold outline-none" />
+                <input autoFocus value={s.name} onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} onBlur={() => { setEdit(null); toast('Layanan kiloan berhasil diperbarui') }} onKeyDown={(e) => e.key === 'Enter' && (setEdit(null), toast('Layanan kiloan berhasil diperbarui'))} className="h-[30px] w-[360px] max-w-full rounded-md border border-indigo-400 px-2 text-[13.5px] font-bold outline-none" />
               ) : (
                 <p className="pl-[13px] text-[12px] font-bold text-slate-900">{s.name}</p>
               )}

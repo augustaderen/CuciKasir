@@ -1,6 +1,8 @@
 // Dashboard Pengaturan Admin: judul + tombol simpan + bar 5 tab. Tab terakhir yang dibuka diingat lewat sessionStorage.
 import { useState } from 'react'
 import Receipt from '../components/Receipt.jsx'
+import Gate from '../components/Gate.jsx'
+import { useAuth } from '../auth.jsx'
 import { useToast } from '../components/ui.jsx'
 import StoreTab from './tabs/StoreTab.jsx'
 import ServiceTab from './tabs/ServiceTab.jsx'
@@ -13,6 +15,7 @@ const TABS = ['Toko & Cabang', 'Layanan & Parfum', 'Transaksi & Ongkir', 'Kasir 
 // Tab 4 memakai 3 kolom (Struk ada di dalam tab); tab lain: konten kiri + Struk kanan
 export default function Settings() {
   const toast = useToast()
+  const { user } = useAuth()
   const [tab, setTab] = useState(() => {
     try {
       return Number(sessionStorage.getItem('kc-admin-tab')) || 0
@@ -35,7 +38,7 @@ export default function Settings() {
     <main className="px-[18px] pb-10 pt-[23px] sm:px-[34px]">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-[30px] font-extrabold tracking-tight text-slate-900">Dashboard Pengaturan Admin</h1>
-        <button type="button" onClick={() => toast('Semua perubahan berhasil disimpan')} className="btn-primary h-[36px] px-5 !text-[12px]">
+        <button type="button" disabled={!user} onClick={() => toast('Semua perubahan berhasil disimpan')} className="btn-primary h-[36px] px-5 !text-[12px]">
           Simpan Semua Perubahan
         </button>
       </div>
@@ -59,8 +62,8 @@ export default function Settings() {
       </div>
 
       <div className={`mt-[24px] grid items-start gap-[25px] ${three ? 'xl:grid-cols-3' : 'xl:grid-cols-[minmax(0,1fr)_602px]'}`}>
-        {body}
-        {!three && <Receipt />}
+        <Gate>{body}
+        {!three && <Receipt />}</Gate>
       </div>
     </main>
   )
