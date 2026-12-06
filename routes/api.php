@@ -35,6 +35,8 @@ Route::middleware(['auth:api'])->group(function () {
         // Orders, Checkout & Receipt PDF
         Route::get('orders', [POSController::class, 'listOrders']);
         Route::post('orders', [POSController::class, 'checkout']);
+        Route::put('orders/{id}', [POSController::class, 'updateOrder']);
+        Route::patch('orders/{id}', [POSController::class, 'updateOrder']);
         Route::post('pos/checkout', [POSController::class, 'checkout']); // backward-compatible alias
         Route::get('orders/{id}/receipt', [POSController::class, 'downloadReceipt']);
 
