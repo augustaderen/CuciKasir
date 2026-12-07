@@ -286,7 +286,7 @@ class POSController extends Controller
      */
     public function listOrders(Request $request)
     {
-        $query = Order::with(['items.product', 'user'])
+        $query = Order::with(['items.product', 'user', 'courier'])
             ->orderBy('created_at', 'desc');
 
         if ($request->filled('status')) {

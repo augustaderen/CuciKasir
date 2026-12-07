@@ -58,7 +58,7 @@ const demo = {
 }
 
 // ---------- API Laravel (Produksi / Supabase) ----------
-const STATUS_FROM_API = { antrean:'masuk', proses:'proses', selesai:'siap', diantar:'selesai', diambil:'selesai', batal:'batal' }
+const STATUS_FROM_API = { antrean:'masuk', proses:'proses', selesai:'siap', diantar:'siap', diambil:'selesai', batal:'batal' }
 const STATUS_TO_API = { masuk:'antrean', proses:'proses', siap:'selesai', selesai:'diambil', batal:'batal' }
 const DEFAULT_OUTLET = { id:'OUT-01', code:'Outlet 01', name:'Cahaya Laundry', branch:'Pusat', address:'Jl. Surya Utama No. 45, Jebres, Surakarta', phone:'081234567890', logo:null }
 
@@ -69,6 +69,17 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
   const total = Number(o.total_amount || subtotal + extra + ship)
   const isPaid = o.payment_status === 'lunas'
   const speed = o.service_type === 'express' ? SPEEDS[1] : SPEEDS[0]
+  const courierId = o.courier_id ? String(o.courier_id) : ''
+  let dispatch = null
+  if (o.delivery_type === 'antar_jemput') {
+    if (o.status === 'diantar') {
+      dispatch = { courierId, status: 'dikirim', sentAt: o.updated_at }
+    } else if (o.status === 'diambil') {
+      dispatch = { courierId, status: 'diantar', deliveredAt: o.wa_picked_sent_at || o.updated_at }
+    } else if (courierId) {
+      dispatch = { courierId, status: 'belum' }
+    }
+  }
   return {
     id: String(o.id),
     invoice: o.invoice_number,
@@ -93,11 +104,12 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
     totals: { subtotal, extra, ship, disc: 0, total },
     payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
     status: STATUS_FROM_API[o.status] || 'masuk',
+    dispatch,
     eta: o.deadline_at || o.created_at,
   }
 }
 
-function mapCatalogFromApi(services) {
+function mapCatalogFromApi(services, settings, couriersApi) {
   const kiloan = []
   const byCat = {}
   ;(services || []).forEach(p => {
@@ -110,6 +122,9 @@ function mapCatalogFromApi(services) {
       byCat[cat].items.push({ id: p.id, name: p.name, price: Number(p.price) })
     }
   })
+  const couriers = (couriersApi || []).length
+    ? couriersApi.map(c => ({ id: String(c.id), name: c.name, phone: String(c.phone || '').replace(/\D/g, '') }))
+    : COURIERS
   return {
     kiloan: kiloan.length ? kiloan : KILOAN,
     satuan: Object.values(byCat).length ? Object.values(byCat) : SATUAN,
@@ -117,7 +132,8 @@ function mapCatalogFromApi(services) {
     perfumes: PERFUMES,
     discounts: DISCOUNTS,
     deliveryFee: DELIVERY_FEE,
-    couriers: COURIERS,
+    maxDeliveryRadiusKm: Number(settings?.max_delivery_radius_km || 5),
+    couriers,
     permissions: PERMISSIONS.kasir,
   }
 }
@@ -165,10 +181,14 @@ const api = {
   async catalog() {
     const s = readSess(API_SESSION, null)
     if (!s?.token) {
-      return { kiloan: KILOAN, satuan: SATUAN, speeds: SPEEDS, perfumes: PERFUMES, discounts: DISCOUNTS, deliveryFee: DELIVERY_FEE, couriers: COURIERS, permissions: PERMISSIONS.kasir }
+      return { kiloan: KILOAN, satuan: SATUAN, speeds: SPEEDS, perfumes: PERFUMES, discounts: DISCOUNTS, deliveryFee: DELIVERY_FEE, maxDeliveryRadiusKm: 5, couriers: COURIERS, permissions: PERMISSIONS.kasir }
     }
-    const { data } = await http.get('/services')
-    return mapCatalogFromApi(data?.data || [])
+    const [svcRes, setRes, courRes] = await Promise.all([
+      http.get('/services'),
+      http.get('/settings').catch(() => ({ data: { data: null } })),
+      http.get('/couriers').catch(() => ({ data: { data: [] } })),
+    ])
+    return mapCatalogFromApi(svcRes?.data?.data || [], setRes?.data?.data, courRes?.data?.data || [])
   },
   async listOrders() {
     const s = readSess(API_SESSION, null)
@@ -199,9 +219,21 @@ const api = {
     return mapOrderFromApi(data.data, s?.outlet || DEFAULT_OUTLET)
   },
   async updateOrder(_outletId, id, patch) {
-    if (patch.status) {
-      const apiStatus = STATUS_TO_API[patch.status] || patch.status
-      await http.patch(`/orders/${id}/status`, { status: apiStatus })
+    if (patch.dispatch) {
+      const cid = patch.dispatch.courierId ? Number(patch.dispatch.courierId) : null
+      if (patch.dispatch.status === 'dikirim') {
+        await http.post(`/deliveries/${id}/whatsapp-dispatch`, cid ? { courier_id: cid } : {})
+      } else if (patch.dispatch.status === 'belum' && cid) {
+        await http.patch(`/orders/${id}/assign-courier`, { courier_id: cid })
+      }
+    }
+    if (patch.status || patch.payment) {
+      const body = {}
+      if (patch.status) body.status = STATUS_TO_API[patch.status] || patch.status
+      if (patch.payment?.status) body.payment_status = patch.payment.status === 'lunas' ? 'lunas' : 'belum_lunas'
+      if (Object.keys(body).length) {
+        await http.patch(`/orders/${id}/status`, body)
+      }
     }
     if (patch.items) {
       await http.put(`/orders/${id}`, {

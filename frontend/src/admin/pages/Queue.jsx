@@ -1,6 +1,9 @@
 // Halaman "Antrean & Dapur" (mode pantau, hanya baca): ringkasan status, kartu omzet, dan tabel pesanan yang bisa difilter.
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, CheckCheck, CheckCircle2, CircleDollarSign, ReceiptText, Search, Store, TrendingUp, Truck, WashingMachine, X, Phone, QrCode, Banknote } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { http } from '../../services/http'
+import { DEMO } from '../../services'
+import { useAuth } from '../auth.jsx'
 
 // Data contoh pesanan (dummy) - nanti diganti data dari backend
 const ORDERS = [
@@ -128,20 +131,47 @@ function Money({ tone, label, icon: Icon, value, note, pill }) {
 }
 
 // ---- Pop up pilih tanggal (kalender rentang) ----
-const TODAY = '2025-05-18' // tanggal "hari ini" untuk data contoh
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const DOW = ['M', 'S', 'S', 'R', 'K', 'J', 'S'] // Minggu, Senin, Selasa, Rabu, Kamis, Jumat, Sabtu
 const pad = (n) => String(n).padStart(2, '0')
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`
+const todayIso = () => {
+  const n = new Date()
+  return iso(n.getFullYear(), n.getMonth(), n.getDate())
+}
 const addDays = (s, n) => {
   const d = new Date(`${s}T12:00:00`)
   d.setDate(d.getDate() + n)
   return iso(d.getFullYear(), d.getMonth(), d.getDate())
 }
 const fmt = (s) => (s ? `${s.slice(5, 7)}/${s.slice(8)}/${s.slice(0, 4)}` : '...') // MM/DD/YYYY
+const fmtAt = (ts) => {
+  if (!ts) return '-'
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return String(ts)
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())} WIB`
+}
+const mapApiOrder = (o) => {
+  const wash = o.status === 'antrean' ? 'wait'
+    : o.status === 'proses' ? 'run'
+    : o.delivery_type === 'antar_jemput' ? 'deliver' : 'ready'
+  return {
+    id: `#${o.invoice_number}`,
+    date: (o.created_at || todayIso()).slice(0, 10),
+    at: fmtAt(o.created_at),
+    name: o.customer_name || '-',
+    wa: o.customer_phone || '-',
+    addr: o.customer_address || '-',
+    pick: o.delivery_type === 'antar_jemput' ? (o.courier?.name ? `Antar Kurir (${o.courier.name})` : 'Antar Kurir') : 'Ambil di Toko',
+    wash,
+    total: Number(o.total_amount || 0),
+    pay: o.payment_status === 'lunas' ? 'Lunas' : 'Belum Lunas • COD',
+  }
+}
 
 /** Kalender rentang: klik tanggal awal lalu tanggal akhir. Chip di atas = pilihan cepat. */
 function DatePopover({ from, to, onApply, onClose }) {
+  const TODAY = todayIso()
   const [a, setA] = useState(from)
   const [b, setB] = useState(to)
   const [mode, setMode] = useState('custom')
@@ -160,10 +190,13 @@ function DatePopover({ from, to, onApply, onClose }) {
 
   const quick = (k) => {
     setMode(k)
-    if (k === 'today') [setA(TODAY), setB(TODAY)]
-    if (k === '7d') [setA(addDays(TODAY, -6)), setB(TODAY)]
-    if (k === 'month') [setA('2025-05-01'), setB('2025-05-31')]
-    if (k !== 'custom') setView({ y: 2025, m: 4 })
+    const now = new Date()
+    const y = now.getFullYear(), m = now.getMonth()
+    const lastDay = new Date(y, m + 1, 0).getDate()
+    if (k === 'today') { setA(TODAY); setB(TODAY) }
+    if (k === '7d') { setA(addDays(TODAY, -6)); setB(TODAY) }
+    if (k === 'month') { setA(iso(y, m, 1)); setB(iso(y, m, lastDay)) }
+    if (k !== 'custom') setView({ y, m })
   }
   const pick = (d) => {
     setMode('custom')
@@ -224,40 +257,57 @@ function DatePopover({ from, to, onApply, onClose }) {
   )
 }
 
-// Halaman utama: state rentang tanggal, pencarian, dan tab filter; tabel disaring dari ORDERS
+// Halaman utama: state rentang tanggal, pencarian, dan tab filter; di mode API memuat langsung dari Laravel/Supabase sesuai rentang tanggal
 export default function Queue() {
+  const { user } = useAuth()
+  const TODAY = todayIso()
   const [range, setRange] = useState('today')
-  const [from, setFrom] = useState('2025-05-18')
-  const [to, setTo] = useState('2025-05-18')
+  const [from, setFrom] = useState(TODAY)
+  const [to, setTo] = useState(TODAY)
+  const [orders, setOrders] = useState(() => (DEMO ? ORDERS.map((o) => ({ ...o, date: TODAY })) : []))
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('all')
   const [open, setOpen] = useState(null)
   const [cal, setCal] = useState(false) // pop up kalender terbuka?
 
+  useEffect(() => {
+    if (DEMO || !user) return
+    let cancelled = false
+    http.get('/orders', { params: { date_from: from, date_to: to } })
+      .then(({ data }) => {
+        if (cancelled) return
+        const list = Array.isArray(data?.data) ? data.data : (data?.data?.data || [])
+        setOrders(list.map(mapApiOrder))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [user, from, to])
+
+  const inRange = useMemo(() => orders.filter((o) => (!o.date || (o.date >= from && o.date <= to))), [orders, from, to])
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return ORDERS.filter((o) => {
+    return inRange.filter((o) => {
       if (tab === 'proses' && WASH[o.wash].group !== 'proses') return false
       if (tab === 'selesai' && WASH[o.wash].group !== 'selesai') return false
       if (tab === 'cod' && !o.pay.startsWith('Belum')) return false
       if (s && !(o.name.toLowerCase().includes(s) || o.id.toLowerCase().includes(s) || o.wa.replace(/\D/g, '').includes(s.replace(/\D/g, '') || '§'))) return false
       return true
     })
-  }, [q, tab])
+  }, [inRange, q, tab])
   const omzet = rows.reduce((a, o) => a + o.total, 0)
   const pickRange = (r) => {
     setRange(r)
-    const base = new Date('2025-05-18')
+    const t = todayIso()
     const back = r === '7d' ? 6 : r === '30d' ? 29 : 0
-    const d = new Date(base)
-    d.setDate(d.getDate() - back)
-    setFrom(d.toISOString().slice(0, 10))
-    setTo('2025-05-18')
+    setFrom(addDays(t, -back))
+    setTo(t)
   }
+  const prosesCount = inRange.filter((o) => WASH[o.wash].group === 'proses').length
+  const selesaiCount = inRange.filter((o) => WASH[o.wash].group === 'selesai').length
   const TABS = [
-    ['all', 'Semua (16)'],
-    ['proses', 'Masih Diproses (4)'],
-    ['selesai', 'Sudah Selesai (12)'],
+    ['all', `Semua (${inRange.length})`],
+    ['proses', `Masih Diproses (${prosesCount})`],
+    ['selesai', `Sudah Selesai (${selesaiCount})`],
     ['cod', 'Belum Lunas / COD'],
   ]
 

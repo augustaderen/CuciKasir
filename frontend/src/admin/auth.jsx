@@ -29,6 +29,15 @@ const demo = {
     write(localStorage, ACCOUNTS, [...list, acc])
     return wait({ token: null, user: pub(acc) })
   },
+  async resetPassword({ email, phone, password }) {
+    const key = email.trim().toLowerCase()
+    const list = read(localStorage, ACCOUNTS, SEED)
+    const idx = list.findIndex((a) => a.email.toLowerCase() === key && num(a.phone) === num(phone))
+    if (idx < 0) throw new Error('Email atau No. WhatsApp admin tidak cocok.')
+    list[idx] = { ...list[idx], password }
+    write(localStorage, ACCOUNTS, list)
+    return wait({ message: 'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.' })
+  },
   async logout() {},
 }
 
@@ -54,6 +63,12 @@ const api = {
     try {
       const body = { name: d.name, outlet_name: d.outlet, phone: d.phone, email: d.email, password: d.password, password_confirmation: d.password, role: 'admin' }
       return fromApi((await http.post('/auth/register', body)).data)
+    } catch (e) { throw apiError(e) }
+  },
+  async resetPassword({ email, phone, password, passwordConfirmation }) {
+    try {
+      const body = { email: email.trim(), phone: phone.trim(), password, password_confirmation: passwordConfirmation ?? password }
+      return (await http.post('/auth/reset-password', body)).data
     } catch (e) { throw apiError(e) }
   },
   async logout() { await http.post('/auth/logout').catch(() => {}) },
@@ -85,6 +100,7 @@ export function AuthProvider({ children }) {
     demo: DEMO,
     login: async (id, pw) => start(await svc.login(id, pw)),
     register: async (d) => start(await svc.register(d)),
+    resetPassword: async (d) => svc.resetPassword(d),
     logout: async () => { await svc.logout(); setAuthToken(null); sessionStorage.removeItem(SESSION); setUser(null) },
   }), [user, start])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

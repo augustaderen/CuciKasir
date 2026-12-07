@@ -1,4 +1,4 @@
-﻿import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Trash2, Printer, RotateCcw, Check } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { calc, rp, validPhone, normPhone, onlyDigits, isDecimalInput } from '../utils/money'
@@ -11,6 +11,15 @@ import StickyFooter from '../components/StickyFooter'
 import { waLink } from '../utils/whatsapp'
 import { svc, DEMO } from '../services'
 import { GUEST_OUTLET } from '../mocks/data'
+
+const OUTLET_COORDS = { lat: -7.5592, lng: 110.8561 }
+function haversineKm(a, b) {
+  if (!a || !b) return null
+  const R = 6371, rad = d => (d * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
 
 const init = { name:'', phone:'', delivery:'outlet', address:'', speedId:'', perfume:'', note:'', cart:[], payLater:false, method:'tunai', received:'', discountId:'none', notify:true, qrisAmount:null, loc:null, mapFailed:false }
 export default function Pos() {
@@ -198,12 +207,17 @@ export default function Pos() {
     if (!add.length) return false
     setF(p => ({ ...p, cart:[...p.cart.filter(i => !add.some(a => a.key === i.key)), ...add] })); setErrs(e => ({ ...e, cart:null })); setSatuan(null); return true
   }
+  const maxRadiusKm = Number(C?.maxDeliveryRadiusKm || 5)
+  const distanceKm = f.delivery === 'kurir' && f.loc ? haversineKm(OUTLET_COORDS, f.loc) : null
+  const overRadius = distanceKm != null && distanceKm > maxRadiusKm
+
   const validate = () => {
     const e = {}
     if (!f.name.trim()) e.name = 'Nama pelanggan wajib diisi'
     if (!validPhone(f.phone)) e.phone = 'Nomor WhatsApp tidak valid (contoh 8123456789)'
     if (f.delivery==='kurir' && !f.address.trim()) e.address = 'Alamat wajib untuk antar kurir'
     if (f.delivery==='kurir' && !f.loc && !f.mapFailed) e.loc = 'Pilih titik lokasi pengantaran pada peta'
+    if (f.delivery==='kurir' && overRadius) e.loc = `Jarak pengantaran (${distanceKm.toFixed(1)} km) melebihi batas maksimal ${maxRadiusKm} km dari pengaturan Admin`
     if (!speed) e.speed = 'Pilih kecepatan layanan'
     if (!f.perfume) e.perfume = 'Pilih parfum'
     if (!f.cart.length) e.cart = 'Pilih minimal satu layanan'
@@ -258,6 +272,12 @@ export default function Pos() {
     {addressError}
   </p>
 )}
+
+                {distanceKm != null && (
+                  <p className={`text-xs mt-1 font-medium ${overRadius ? 'text-red-600' : 'text-emerald-700'}`}>
+                    Jarak dari outlet: {distanceKm.toFixed(1)} km (Maks. {maxRadiusKm} km dari pengaturan Admin)
+                  </p>
+                )}
 
                 {errs.loc && <div className="err">{errs.loc}</div>}
               </div>

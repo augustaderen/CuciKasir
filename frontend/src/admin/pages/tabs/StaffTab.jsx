@@ -1,9 +1,12 @@
 // Tab 4 - Kasir & Kurir: kelola kasir (kode login otomatis), radius antar, dan armada kurir. Struk tampil sebagai kolom ketiga.
 // Tombol Edit dan Hapus membuka pop up di tengah layar (sama seperti pop up Cabang).
 import { Bike, ChevronDown, Copy, KeyRound, Save, UserPlus } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MField, Modal, ModalActions, digits, mInput, modalPrimary, useToast } from '../../components/ui.jsx'
 import { useAdmin } from '../../store.jsx'
+import { useAuth } from '../../auth.jsx'
+import { http } from '../../../services/http'
+import { DEMO } from '../../../services'
 import Receipt from '../../components/Receipt.jsx'
 
 const Num = ({ n }) => <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-indigo-600 font-mono text-[11px] font-bold text-white">{n}</span>
@@ -81,25 +84,54 @@ function ConfirmDelete({ item, label, onClose, onYes }) {
 // 1 - Kasir: tambah (kode KSR-#### dibuat otomatis), salin kode, edit (pop up), hapus (konfirmasi)
 function Cashiers() {
   const { outlets } = useAdmin()
+  const { user } = useAuth()
   const toast = useToast()
   const [name, setName] = useState('')
   const [editing, setEditing] = useState(null)
   const [del, setDel] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [list, setList] = useState([
     { id: 1, name: 'Rina Sari', branch: 'Pusat Diponegoro', code: 'KSR-8492' },
     { id: 2, name: 'Hendra Setiawan', branch: 'Kaliurang Sleman', code: 'KSR-3921' },
     { id: 3, name: 'Budi Santoso', branch: 'Pusat Diponegoro', code: 'KSR-7104' },
   ])
+
+  useEffect(() => {
+    if (DEMO || !user) return
+    http.get('/admin/users').then(({ data }) => {
+      const rows = (data?.data || []).filter((u) => u.role === 'kasir')
+      if (rows.length) {
+        setList(rows.map((u) => ({ id: u.id, name: u.name, branch: outlets[0]?.name ?? 'Outlet Pusat', code: u.cashier_code || '-' })))
+      }
+    }).catch(() => {})
+  }, [user, outlets])
+
   const copy = (c) => {
     navigator.clipboard?.writeText(c).catch(() => {})
     toast(`Kode ${c} disalin`)
   }
-  const add = () => {
-    if (!name.trim()) return toast('Isi nama lengkap kasir dulu')
-    const code = `KSR-${rand4()}`
-    setList([...list, { id: Date.now(), name: name.trim(), branch: outlets[0]?.name ?? '-', code }])
-    setName('')
-    toast(`Kasir ditambahkan, kode login ${code}`)
+  const add = async () => {
+    if (!name.trim() || busy) return toast('Isi nama lengkap kasir dulu')
+    if (DEMO || !user) {
+      const code = `KSR-${rand4()}`
+      setList([...list, { id: Date.now(), name: name.trim(), branch: outlets[0]?.name ?? '-', code }])
+      setName('')
+      return toast(`Kasir ditambahkan, kode login ${code}`)
+    }
+    setBusy(true)
+    try {
+      const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '') || 'kasir'
+      const email = `${slug}.${rand4()}@cahayalaundry.com`
+      const { data } = await http.post('/admin/users', { name: name.trim(), email, password: 'password123', role: 'kasir' })
+      const u = data?.data
+      setList((prev) => [...prev, { id: u.id, name: u.name, branch: outlets[0]?.name ?? 'Outlet Pusat', code: u.cashier_code }])
+      setName('')
+      toast(`Kasir disimpan ke database, kode login ${u.cashier_code}`)
+    } catch (e) {
+      toast(e.response?.data?.message || 'Gagal menambah kasir')
+    } finally {
+      setBusy(false)
+    }
   }
   const remove = () => {
     setList(list.filter((x) => x.id !== del.id))
@@ -180,9 +212,30 @@ function Cashiers() {
   )
 }
 
-// 2 - Radius maksimal antar (KM)
+// 2 - Radius maksimal antar (KM) — tersinkron ke Supabase & divalidasi di POS Kasir
 function Radius() {
-  const [km, setKm] = useState('10')
+  const { maxRadiusKm, saveMaxRadius } = useAdmin()
+  const toast = useToast()
+  const [km, setKm] = useState(String(maxRadiusKm))
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    setKm(String(maxRadiusKm))
+  }, [maxRadiusKm])
+
+  const save = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      const val = await saveMaxRadius(km)
+      toast(`Batas radius antar disimpan: ${val} KM (sinkron ke Kasir)`)
+    } catch (e) {
+      toast(e.response?.data?.message || e.message || 'Gagal menyimpan radius')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <section className="card px-[22px] pb-[20px] pt-[22px]">
       <div className="flex items-center gap-3">
@@ -194,9 +247,12 @@ function Radius() {
       </div>
       <div className="mt-[16px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 pb-[14px] pt-[12px]">
         <p className="text-[12px] font-bold text-slate-900">Radius Maksimal Antar (KM):</p>
-        <div className="mt-2 flex items-center gap-3">
-          <input value={km} onChange={(e) => setKm(digits(e.target.value))} inputMode="numeric" aria-label="Radius maksimal (KM)" className="h-[33px] w-[112px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-[13px] font-bold text-slate-900 outline-none focus:border-indigo-500" />
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <input value={km} onChange={(e) => setKm(digits(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && save()} inputMode="numeric" aria-label="Radius maksimal (KM)" className="h-[33px] w-[112px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-[13px] font-bold text-slate-900 outline-none focus:border-indigo-500" />
           <span className="font-mono text-[11px] text-slate-600">Kilometer (KM)</span>
+          <button type="button" onClick={save} disabled={saving} className="inline-flex h-[33px] items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-[11.5px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+            <Save size={13} /> {saving ? 'Menyimpan...' : 'Simpan'}
+          </button>
         </div>
       </div>
     </section>
