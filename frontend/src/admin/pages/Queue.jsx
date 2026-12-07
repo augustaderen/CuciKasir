@@ -155,6 +155,7 @@ const mapApiOrder = (o) => {
   const wash = o.status === 'antrean' ? 'wait'
     : o.status === 'proses' ? 'run'
     : o.delivery_type === 'antar_jemput' ? 'deliver' : 'ready'
+  const weight = (o.items || []).reduce((sum, it) => sum + ((it.product?.unit || 'kg') === 'kg' ? Number(it.quantity || 0) : 0), 0)
   return {
     id: `#${o.invoice_number}`,
     date: (o.created_at || todayIso()).slice(0, 10),
@@ -164,6 +165,8 @@ const mapApiOrder = (o) => {
     addr: o.customer_address || '-',
     pick: o.delivery_type === 'antar_jemput' ? (o.courier?.name ? `Antar Kurir (${o.courier.name})` : 'Antar Kurir') : 'Ambil di Toko',
     wash,
+    rawStatus: o.status,
+    weight,
     total: Number(o.total_amount || 0),
     pay: o.payment_status === 'lunas' ? 'Lunas' : 'Belum Lunas • COD',
   }
@@ -302,8 +305,27 @@ export default function Queue() {
     setFrom(addDays(t, -back))
     setTo(t)
   }
-  const prosesCount = inRange.filter((o) => WASH[o.wash].group === 'proses').length
-  const selesaiCount = inRange.filter((o) => WASH[o.wash].group === 'selesai').length
+  const sumKg = (arr) => arr.reduce((a, o) => a + Number(o.weight || 0), 0)
+  const fmtKg = (n) => n.toFixed(1).replace('.', ',')
+
+  const waitRows = inRange.filter((o) => o.wash === 'wait')
+  const runRows = inRange.filter((o) => o.wash === 'run')
+  const prosesRows = [...waitRows, ...runRows]
+
+  const selesaiRows = inRange.filter((o) => WASH[o.wash].group === 'selesai')
+  const closedRows = selesaiRows.filter((o) => o.rawStatus === 'diambil')
+  const readyRows = selesaiRows.filter((o) => o.rawStatus !== 'diambil')
+
+  const prosesCount = prosesRows.length
+  const selesaiCount = selesaiRows.length
+  const totalCount = inRange.length
+  const totalOmzet = inRange.reduce((a, o) => a + Number(o.total || 0), 0)
+  const nonCashTotal = inRange.filter((o) => /qris|transfer/i.test(o.pay)).reduce((a, o) => a + Number(o.total || 0), 0)
+  const cashTotal = inRange.filter((o) => !/qris|transfer/i.test(o.pay) && !o.pay.startsWith('Belum')).reduce((a, o) => a + Number(o.total || 0), 0)
+  const codTotal = inRange.filter((o) => o.pay.startsWith('Belum')).reduce((a, o) => a + Number(o.total || 0), 0)
+  const donePct = totalCount ? Math.round((selesaiCount / totalCount) * 100) : 0
+  const runPct = prosesCount ? Math.round((runRows.length / prosesCount) * 100) : 0
+
   const TABS = [
     ['all', `Semua (${inRange.length})`],
     ['proses', `Masih Diproses (${prosesCount})`],
@@ -357,13 +379,13 @@ export default function Queue() {
           kicker="Status Berjalan"
           title="Cucian Masih Diproses"
           badge="Sedang Berjalan"
-          count={4}
-          weight="19,0 kg"
+          count={prosesCount}
+          weight={`${fmtKg(sumKg(prosesRows))} kg`}
           rows={[
-            { l: 'Menunggu Dicuci (Antrean Awal)', n: 2, kg: '9,5', dot: 'bg-amber-500' },
-            { l: 'Sedang Dicuci & Setrika (Mesin/Uap)', n: 2, kg: '9,5', dot: 'bg-indigo-500' },
+            { l: 'Menunggu Dicuci (Antrean Awal)', n: waitRows.length, kg: fmtKg(sumKg(waitRows)), dot: 'bg-amber-500' },
+            { l: 'Sedang Dicuci & Setrika (Mesin/Uap)', n: runRows.length, kg: fmtKg(sumKg(runRows)), dot: 'bg-indigo-500' },
           ]}
-          foot={{ icon: <TrendingUp size={13} />, l: 'Progres Rata-rata Pengerjaan', v: '50% dalam pengerjaan' }}
+          foot={{ icon: <TrendingUp size={13} />, l: 'Progres Rata-rata Pengerjaan', v: `${runPct}% dalam pengerjaan` }}
         />
         <Hero
           tone="green"
@@ -371,20 +393,20 @@ export default function Queue() {
           kicker="Status Tuntas"
           title="Cucian Sudah Selesai"
           badge="Tuntas / Terpenuhi"
-          count={12}
-          weight="54,5 kg"
+          count={selesaiCount}
+          weight={`${fmtKg(sumKg(selesaiRows))} kg`}
           rows={[
-            { l: 'Siap Diambil / Diantar (Di Rak)', n: 2, kg: '11,0', dot: 'bg-emerald-500' },
-            { l: 'Sudah Diterima Pelanggan / Closed', n: 10, kg: '43,5', dot: 'bg-emerald-600' },
+            { l: 'Siap Diambil / Diantar (Di Rak)', n: readyRows.length, kg: fmtKg(sumKg(readyRows)), dot: 'bg-emerald-500' },
+            { l: 'Sudah Diterima Pelanggan / Closed', n: closedRows.length, kg: fmtKg(sumKg(closedRows)), dot: 'bg-emerald-600' },
           ]}
-          foot={{ icon: <CheckCircle2 size={13} />, l: 'Rasio Tepat Waktu (SLA)', v: '100% on-schedule' }}
+          foot={{ icon: <CheckCircle2 size={13} />, l: 'Rasio Selesai', v: `${donePct}% tuntas` }}
         />
       </div>
 
       <div className="mt-[18px] grid gap-[18px] md:grid-cols-3">
-        <Money tone="white" label="Total Transaksi" icon={ReceiptText} value="Rp 945.000" note="• 16 Nota Pesanan" pill="Rasio Selesai 100%" />
-        <Money tone="green" label="Uang Tunai Masuk (Cash & COD)" icon={Banknote} value="Rp 620.000" note="Termasuk Rp 35.000 setoran COD kurir" pill="Lunas Kasir" />
-        <Money tone="indigo" label="Non-Tunai (QRIS & Transfer)" icon={QrCode} value="Rp 325.000" note="Semua dana otomatis masuk rekening toko" pill="BCA & QRIS" />
+        <Money tone="white" label="Total Transaksi" icon={ReceiptText} value={rp(totalOmzet)} note={`• ${totalCount} Nota Pesanan`} pill={`Rasio Selesai ${donePct}%`} />
+        <Money tone="green" label="Uang Tunai Masuk (Cash & COD)" icon={Banknote} value={rp(cashTotal)} note={`Belum lunas / COD: ${rp(codTotal)}`} pill="Lunas Kasir" />
+        <Money tone="indigo" label="Non-Tunai (QRIS & Transfer)" icon={QrCode} value={rp(nonCashTotal)} note="Semua dana otomatis masuk rekening toko" pill="BCA & QRIS" />
       </div>
 
       <section className="card mt-[24px] overflow-hidden px-[24px] pb-[16px] pt-[24px]">
