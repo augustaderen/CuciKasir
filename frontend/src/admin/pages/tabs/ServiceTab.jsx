@@ -1,8 +1,11 @@
 // Tab 2 - Layanan & Parfum: jenis layanan, kecepatan (pop up), parfum (pop up), katalog kiloan, dan katalog satuan.
 import { ChevronDown, Plus, Shirt, Weight, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { EstInput, MField, Modal, ModalActions, SecHead, Toggle, digits, mInput, modalPrimary, useToast } from '../../components/ui.jsx'
 import { useAdmin } from '../../store.jsx'
+import { http } from '../../../services/http'
+import { DEMO } from '../../../services'
+import { useAuth } from '../../auth.jsx'
 
 // Input angka rupiah (hanya menerima digit)
 const Money = ({ value, onChange, className = '', label }) => (
@@ -295,9 +298,49 @@ function KiloanModal({ open, onClose, onSave }) {
 
 function KiloanCatalog() {
   const { kiloan, setKiloan } = useAdmin()
+  const { user } = useAuth()
   const toast = useToast()
   const [edit, setEdit] = useState(null)
   const [open, setOpen] = useState(false)
+
+  const syncService = async (s) => {
+    if (DEMO || !user) return
+    try {
+      await http.put(`/admin/services/${s.id}`, { name: s.name, price: Number(s.price) || 0, unit: 'kg' })
+      toast('Layanan kiloan disimpan ke database')
+    } catch {
+      toast('Gagal menyimpan perubahan layanan')
+    }
+  }
+
+  const addService = async (row) => {
+    if (!DEMO && user) {
+      try {
+        const { data } = await http.post('/admin/services', { category_id: 1, name: row.name, price: Number(row.price) || 0, unit: 'kg' })
+        const p = data?.data
+        setKiloan([...kiloan, { id: p.id, name: p.name, desc: row.desc || 'Cuci Kiloan', price: Number(p.price) }])
+        return toast('Paket kiloan disimpan ke database')
+      } catch {
+        return toast('Gagal menambahkan layanan ke database')
+      }
+    }
+    setKiloan([...kiloan, row])
+    toast('Paket kiloan ditambahkan')
+  }
+
+  const removeService = async (id) => {
+    if (kiloan.length <= 1) return toast('Minimal 1 layanan kiloan harus aktif')
+    if (!DEMO && user) {
+      try {
+        await http.delete(`/admin/services/${id}`)
+      } catch {
+        return toast('Gagal menghapus layanan dari database')
+      }
+    }
+    setKiloan(kiloan.filter((x) => x.id !== id))
+    toast('Layanan kiloan dihapus')
+  }
+
   return (
     <section className="card px-6 pb-[24px] pt-[27px]">
       <SecHead n="04" title="Katalog Layanan Kiloan (Per KG)" sub="Tarif per kilogram (kg). Wajib minimal 1 layanan aktif.">
@@ -310,7 +353,7 @@ function KiloanCatalog() {
           <div key={s.id} className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 py-[17px] pl-[14px] pr-[16px]">
             <div className="min-w-0">
               {edit === s.id ? (
-                <input autoFocus value={s.name} onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} onBlur={() => { setEdit(null); toast('Layanan kiloan berhasil diperbarui') }} onKeyDown={(e) => e.key === 'Enter' && (setEdit(null), toast('Layanan kiloan berhasil diperbarui'))} className="h-[30px] w-[360px] max-w-full rounded-md border border-indigo-400 px-2 text-[13.5px] font-bold outline-none" />
+                <input autoFocus value={s.name} onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} onBlur={() => { setEdit(null); syncService(s) }} onKeyDown={(e) => e.key === 'Enter' && (setEdit(null), syncService(s))} className="h-[30px] w-[360px] max-w-full rounded-md border border-indigo-400 px-2 text-[13.5px] font-bold outline-none" />
               ) : (
                 <p className="pl-[13px] text-[12px] font-bold text-slate-900">{s.name}</p>
               )}
@@ -321,6 +364,7 @@ function KiloanCatalog() {
               <input
                 value={s.price}
                 onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, price: Number(digits(e.target.value)) || 0 } : x)))}
+                onBlur={() => syncService(s)}
                 inputMode="numeric"
                 aria-label={`Tarif ${s.name}`}
                 className="h-[41px] w-[96px] rounded-lg border border-slate-200 bg-white text-center font-mono text-[17px] font-bold text-indigo-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -332,10 +376,7 @@ function KiloanCatalog() {
               <span className="text-[9px] text-slate-300">●</span>
               <button
                 type="button"
-                onClick={() => {
-                  if (kiloan.length <= 1) return toast('Minimal 1 layanan kiloan harus aktif')
-                  setKiloan(kiloan.filter((x) => x.id !== s.id))
-                }}
+                onClick={() => removeService(s.id)}
                 className="font-mono text-[13px] font-bold text-red-500 hover:underline"
               >
                 Hapus
@@ -344,7 +385,7 @@ function KiloanCatalog() {
           </div>
         ))}
       </div>
-      <KiloanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={(row) => { setKiloan([...kiloan, row]); toast('Paket kiloan ditambahkan') }} />
+      <KiloanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={addService} />
     </section>
   )
 }
@@ -381,6 +422,7 @@ function SatuanModal({ open, onClose, onSave }) {
 }
 
 function PcsCatalog() {
+  const { user } = useAuth()
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [cats, setCats] = useState([
@@ -389,6 +431,61 @@ function PcsCatalog() {
     { id: 3, name: 'Perlengkapan Rumah', unit: 'Per M²', items: 'Gorden, Tirai, Karpet, Taplak', p: ['20000', '15000', '10000'] },
   ])
   const labels = ['Cuci Komplit (Rp)', 'Cuci Kering (Rp)', 'Setrika Saja (Rp)']
+
+  useEffect(() => {
+    if (DEMO || !user) return
+    http.get('/services').then(({ data }) => {
+      const list = (data?.data || []).filter((p) => (p.unit || 'kg') !== 'kg')
+      if (list.length) {
+        setCats(list.map((p) => ({
+          id: p.id,
+          name: p.name,
+          unit: `Per ${p.unit || 'pcs'}`,
+          items: p.category?.name || 'Layanan Satuan',
+          p: [String(Math.round(Number(p.price || 0))), String(Math.round(Number(p.price || 0) * 0.8)), String(Math.round(Number(p.price || 0) * 0.6))],
+        })))
+      }
+    }).catch(() => {})
+  }, [user])
+
+  const syncPcsPrice = async (c) => {
+    if (DEMO || !user) return
+    try {
+      await http.put(`/admin/services/${c.id}`, { name: c.name, price: Number(c.p[0]) || 0, unit: 'pcs' })
+      toast('Tarif layanan satuan disimpan ke database')
+    } catch {
+      toast('Gagal menyimpan tarif layanan satuan')
+    }
+  }
+
+  const addPcs = async (c) => {
+    if (!DEMO && user) {
+      try {
+        const { data } = await http.post('/admin/services', { category_id: 2, name: c.name, price: Number(c.p?.[0]) || 15000, unit: 'pcs' })
+        const p = data?.data
+        setCats([...cats, { id: p.id, name: p.name, unit: 'Per pcs', items: c.items || 'Layanan Satuan', p: [String(Math.round(Number(p.price))), String(Math.round(Number(p.price) * 0.8)), String(Math.round(Number(p.price) * 0.6))] }])
+        return toast('Layanan satuan disimpan ke database')
+      } catch {
+        return toast('Gagal menambahkan layanan satuan ke database')
+      }
+    }
+    setCats([...cats, c])
+    toast('Kategori satuan ditambahkan')
+  }
+
+  const removePcs = async (id) => {
+    if (cats.length <= 1) return toast('Minimal 1 layanan satuan harus aktif')
+    if (!DEMO && user) {
+      try {
+        await http.delete(`/admin/services/${id}`)
+      } catch {
+        return toast('Gagal menghapus layanan satuan dari database')
+      }
+    }
+    setCats(cats.filter((x) => x.id !== id))
+    toast('Layanan satuan dihapus')
+  }
+
   return (
     <section className="card px-6 pb-[24px] pt-[26px]">
       <SecHead n="05" title="Katalog Layanan Satuan">
@@ -407,11 +504,11 @@ function PcsCatalog() {
                 <p className="mt-0.5 text-[11px] text-slate-500">{c.items}</p>
               </div>
               <div className="flex items-center text-[11.5px] font-medium">
-                <button type="button" onClick={() => toast('Ubah nama kategori lewat kolom harga di bawah')} className="text-indigo-600 hover:underline">
-                  Edit
+                <button type="button" onClick={() => syncPcsPrice(c)} className="text-indigo-600 hover:underline">
+                  Simpan
                 </button>
                 <Sep />
-                <button type="button" onClick={() => cats.length > 1 && setCats(cats.filter((x) => x.id !== c.id))} className="text-red-500 hover:underline">
+                <button type="button" onClick={() => removePcs(c.id)} className="text-red-500 hover:underline">
                   Hapus
                 </button>
               </div>
@@ -425,6 +522,7 @@ function PcsCatalog() {
                     <input
                       value={c.p[i]}
                       onChange={(e) => setCats(cats.map((x) => (x.id === c.id ? { ...x, p: x.p.map((v, j) => (j === i ? digits(e.target.value) : v)) } : x)))}
+                      onBlur={() => i === 0 && syncPcsPrice(c)}
                       inputMode="numeric"
                       className="h-[34px] min-w-0 flex-1 rounded-sm border-2 border-slate-500 bg-white px-2 font-mono text-[11px] font-bold text-indigo-700 outline-none focus:border-indigo-500"
                     />
@@ -435,7 +533,7 @@ function PcsCatalog() {
           </div>
         ))}
       </div>
-      <SatuanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={(c) => { setCats([...cats, c]); toast('Kategori satuan ditambahkan') }} />
+      <SatuanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={addPcs} />
     </section>
   )
 }

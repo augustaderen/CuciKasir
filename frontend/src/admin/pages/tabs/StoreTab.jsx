@@ -4,6 +4,9 @@ import { useRef, useState } from 'react'
 import Washer from '../../components/Washer.jsx'
 import { MField, Modal, ModalActions, SecHead, ShopLogo, Toggle, mInput, modalPrimary, useToast } from '../../components/ui.jsx'
 import { useAdmin } from '../../store.jsx'
+import { http } from '../../../services/http'
+import { DEMO } from '../../../services'
+import { useAuth } from '../../auth.jsx'
 
 /** Pop up "Unggah / Ganti Logo Toko": pilih/tarik berkas, lihat berkas terpilih, lalu terapkan ke struk. */
 function LogoModal({ open, onClose }) {
@@ -86,7 +89,18 @@ function LogoModal({ open, onClose }) {
 // 01 - Nama toko (langsung memengaruhi Struk) dan tombol pembuka pop up logo
 function Identity() {
   const { shop, setShop } = useAdmin()
+  const { user } = useAuth()
+  const toast = useToast()
   const [logoOpen, setLogoOpen] = useState(false)
+  const saveShopName = async (name) => {
+    if (DEMO || !user || !name.trim()) return
+    try {
+      await http.put('/admin/settings', { outlet_name: name.trim(), outlet_address: shop.address || null })
+      toast('Identitas toko disimpan ke database')
+    } catch {
+      toast('Gagal menyimpan identitas toko')
+    }
+  }
   return (
     <section className="card px-6 pb-[24px] pt-[24px]">
       <SecHead n="01" title="Identitas & Logo Toko" />
@@ -106,12 +120,20 @@ function Identity() {
             Nama Toko Laundry <span className="text-red-500">*</span>
           </label>
           <p className="mt-0.5 text-[11px] text-slate-500">Tercetak tebal tepat di bawah logo pada struk thermal 80mm dan WA notifikasi.</p>
-          <input
-            id="shopname"
-            value={shop.name}
-            onChange={(e) => setShop({ ...shop, name: e.target.value })}
-            className="field mt-1.5 h-[41px] text-[14px] font-semibold"
-          />
+          <div className="mt-1.5 flex gap-2">
+            <input
+              id="shopname"
+              value={shop.name}
+              onChange={(e) => setShop({ ...shop, name: e.target.value })}
+              onBlur={(e) => saveShopName(e.target.value)}
+              className="field h-[41px] flex-1 text-[14px] font-semibold"
+            />
+            {!DEMO && user && (
+              <button type="button" onClick={() => saveShopName(shop.name)} className="btn-primary h-[41px] gap-1.5 rounded-xl px-4 !text-[12px]">
+                <Save size={14} /> Simpan
+              </button>
+            )}
+          </div>
         </div>
       </div>
       <LogoModal key={String(logoOpen)} open={logoOpen} onClose={() => setLogoOpen(false)} />

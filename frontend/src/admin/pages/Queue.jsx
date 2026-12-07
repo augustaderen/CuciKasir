@@ -1,6 +1,9 @@
 // Halaman "Antrean & Dapur" (mode pantau, hanya baca): ringkasan status, kartu omzet, dan tabel pesanan yang bisa difilter.
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, CheckCheck, CheckCircle2, CircleDollarSign, ReceiptText, Search, Store, TrendingUp, Truck, WashingMachine, X, Phone, QrCode, Banknote } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { http } from '../../services/http'
+import { DEMO } from '../../services'
+import { useAuth } from '../auth.jsx'
 
 // Data contoh pesanan (dummy) - nanti diganti data dari backend
 const ORDERS = [
@@ -128,20 +131,50 @@ function Money({ tone, label, icon: Icon, value, note, pill }) {
 }
 
 // ---- Pop up pilih tanggal (kalender rentang) ----
-const TODAY = '2025-05-18' // tanggal "hari ini" untuk data contoh
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const DOW = ['M', 'S', 'S', 'R', 'K', 'J', 'S'] // Minggu, Senin, Selasa, Rabu, Kamis, Jumat, Sabtu
 const pad = (n) => String(n).padStart(2, '0')
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`
+const todayIso = () => {
+  const n = new Date()
+  return iso(n.getFullYear(), n.getMonth(), n.getDate())
+}
 const addDays = (s, n) => {
   const d = new Date(`${s}T12:00:00`)
   d.setDate(d.getDate() + n)
   return iso(d.getFullYear(), d.getMonth(), d.getDate())
 }
 const fmt = (s) => (s ? `${s.slice(5, 7)}/${s.slice(8)}/${s.slice(0, 4)}` : '...') // MM/DD/YYYY
+const fmtAt = (ts) => {
+  if (!ts) return '-'
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return String(ts)
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())} WIB`
+}
+const mapApiOrder = (o) => {
+  const wash = o.status === 'antrean' ? 'wait'
+    : o.status === 'proses' ? 'run'
+    : o.delivery_type === 'antar_jemput' ? 'deliver' : 'ready'
+  const weight = (o.items || []).reduce((sum, it) => sum + ((it.product?.unit || 'kg') === 'kg' ? Number(it.quantity || 0) : 0), 0)
+  return {
+    id: `#${o.invoice_number}`,
+    date: (o.created_at || todayIso()).slice(0, 10),
+    at: fmtAt(o.created_at),
+    name: o.customer_name || '-',
+    wa: o.customer_phone || '-',
+    addr: o.customer_address || '-',
+    pick: o.delivery_type === 'antar_jemput' ? (o.courier?.name ? `Antar Kurir (${o.courier.name})` : 'Antar Kurir') : 'Ambil di Toko',
+    wash,
+    rawStatus: o.status,
+    weight,
+    total: Number(o.total_amount || 0),
+    pay: o.payment_status === 'lunas' ? 'Lunas' : 'Belum Lunas • COD',
+  }
+}
 
 /** Kalender rentang: klik tanggal awal lalu tanggal akhir. Chip di atas = pilihan cepat. */
 function DatePopover({ from, to, onApply, onClose }) {
+  const TODAY = todayIso()
   const [a, setA] = useState(from)
   const [b, setB] = useState(to)
   const [mode, setMode] = useState('custom')
@@ -160,10 +193,13 @@ function DatePopover({ from, to, onApply, onClose }) {
 
   const quick = (k) => {
     setMode(k)
-    if (k === 'today') [setA(TODAY), setB(TODAY)]
-    if (k === '7d') [setA(addDays(TODAY, -6)), setB(TODAY)]
-    if (k === 'month') [setA('2025-05-01'), setB('2025-05-31')]
-    if (k !== 'custom') setView({ y: 2025, m: 4 })
+    const now = new Date()
+    const y = now.getFullYear(), m = now.getMonth()
+    const lastDay = new Date(y, m + 1, 0).getDate()
+    if (k === 'today') { setA(TODAY); setB(TODAY) }
+    if (k === '7d') { setA(addDays(TODAY, -6)); setB(TODAY) }
+    if (k === 'month') { setA(iso(y, m, 1)); setB(iso(y, m, lastDay)) }
+    if (k !== 'custom') setView({ y, m })
   }
   const pick = (d) => {
     setMode('custom')
@@ -224,40 +260,76 @@ function DatePopover({ from, to, onApply, onClose }) {
   )
 }
 
-// Halaman utama: state rentang tanggal, pencarian, dan tab filter; tabel disaring dari ORDERS
+// Halaman utama: state rentang tanggal, pencarian, dan tab filter; di mode API memuat langsung dari Laravel/Supabase sesuai rentang tanggal
 export default function Queue() {
+  const { user } = useAuth()
+  const TODAY = todayIso()
   const [range, setRange] = useState('today')
-  const [from, setFrom] = useState('2025-05-18')
-  const [to, setTo] = useState('2025-05-18')
+  const [from, setFrom] = useState(TODAY)
+  const [to, setTo] = useState(TODAY)
+  const [orders, setOrders] = useState(() => (DEMO ? ORDERS.map((o) => ({ ...o, date: TODAY })) : []))
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('all')
   const [open, setOpen] = useState(null)
   const [cal, setCal] = useState(false) // pop up kalender terbuka?
 
+  useEffect(() => {
+    if (DEMO || !user) return
+    let cancelled = false
+    http.get('/orders', { params: { date_from: from, date_to: to } })
+      .then(({ data }) => {
+        if (cancelled) return
+        const list = Array.isArray(data?.data) ? data.data : (data?.data?.data || [])
+        setOrders(list.map(mapApiOrder))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [user, from, to])
+
+  const inRange = useMemo(() => orders.filter((o) => (!o.date || (o.date >= from && o.date <= to))), [orders, from, to])
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return ORDERS.filter((o) => {
+    return inRange.filter((o) => {
       if (tab === 'proses' && WASH[o.wash].group !== 'proses') return false
       if (tab === 'selesai' && WASH[o.wash].group !== 'selesai') return false
       if (tab === 'cod' && !o.pay.startsWith('Belum')) return false
       if (s && !(o.name.toLowerCase().includes(s) || o.id.toLowerCase().includes(s) || o.wa.replace(/\D/g, '').includes(s.replace(/\D/g, '') || '§'))) return false
       return true
     })
-  }, [q, tab])
+  }, [inRange, q, tab])
   const omzet = rows.reduce((a, o) => a + o.total, 0)
   const pickRange = (r) => {
     setRange(r)
-    const base = new Date('2025-05-18')
+    const t = todayIso()
     const back = r === '7d' ? 6 : r === '30d' ? 29 : 0
-    const d = new Date(base)
-    d.setDate(d.getDate() - back)
-    setFrom(d.toISOString().slice(0, 10))
-    setTo('2025-05-18')
+    setFrom(addDays(t, -back))
+    setTo(t)
   }
+  const sumKg = (arr) => arr.reduce((a, o) => a + Number(o.weight || 0), 0)
+  const fmtKg = (n) => n.toFixed(1).replace('.', ',')
+
+  const waitRows = inRange.filter((o) => o.wash === 'wait')
+  const runRows = inRange.filter((o) => o.wash === 'run')
+  const prosesRows = [...waitRows, ...runRows]
+
+  const selesaiRows = inRange.filter((o) => WASH[o.wash].group === 'selesai')
+  const closedRows = selesaiRows.filter((o) => o.rawStatus === 'diambil')
+  const readyRows = selesaiRows.filter((o) => o.rawStatus !== 'diambil')
+
+  const prosesCount = prosesRows.length
+  const selesaiCount = selesaiRows.length
+  const totalCount = inRange.length
+  const totalOmzet = inRange.reduce((a, o) => a + Number(o.total || 0), 0)
+  const nonCashTotal = inRange.filter((o) => /qris|transfer/i.test(o.pay)).reduce((a, o) => a + Number(o.total || 0), 0)
+  const cashTotal = inRange.filter((o) => !/qris|transfer/i.test(o.pay) && !o.pay.startsWith('Belum')).reduce((a, o) => a + Number(o.total || 0), 0)
+  const codTotal = inRange.filter((o) => o.pay.startsWith('Belum')).reduce((a, o) => a + Number(o.total || 0), 0)
+  const donePct = totalCount ? Math.round((selesaiCount / totalCount) * 100) : 0
+  const runPct = prosesCount ? Math.round((runRows.length / prosesCount) * 100) : 0
+
   const TABS = [
-    ['all', 'Semua (16)'],
-    ['proses', 'Masih Diproses (4)'],
-    ['selesai', 'Sudah Selesai (12)'],
+    ['all', `Semua (${inRange.length})`],
+    ['proses', `Masih Diproses (${prosesCount})`],
+    ['selesai', `Sudah Selesai (${selesaiCount})`],
     ['cod', 'Belum Lunas / COD'],
   ]
 
@@ -307,13 +379,13 @@ export default function Queue() {
           kicker="Status Berjalan"
           title="Cucian Masih Diproses"
           badge="Sedang Berjalan"
-          count={4}
-          weight="19,0 kg"
+          count={prosesCount}
+          weight={`${fmtKg(sumKg(prosesRows))} kg`}
           rows={[
-            { l: 'Menunggu Dicuci (Antrean Awal)', n: 2, kg: '9,5', dot: 'bg-amber-500' },
-            { l: 'Sedang Dicuci & Setrika (Mesin/Uap)', n: 2, kg: '9,5', dot: 'bg-indigo-500' },
+            { l: 'Menunggu Dicuci (Antrean Awal)', n: waitRows.length, kg: fmtKg(sumKg(waitRows)), dot: 'bg-amber-500' },
+            { l: 'Sedang Dicuci & Setrika (Mesin/Uap)', n: runRows.length, kg: fmtKg(sumKg(runRows)), dot: 'bg-indigo-500' },
           ]}
-          foot={{ icon: <TrendingUp size={13} />, l: 'Progres Rata-rata Pengerjaan', v: '50% dalam pengerjaan' }}
+          foot={{ icon: <TrendingUp size={13} />, l: 'Progres Rata-rata Pengerjaan', v: `${runPct}% dalam pengerjaan` }}
         />
         <Hero
           tone="green"
@@ -321,20 +393,20 @@ export default function Queue() {
           kicker="Status Tuntas"
           title="Cucian Sudah Selesai"
           badge="Tuntas / Terpenuhi"
-          count={12}
-          weight="54,5 kg"
+          count={selesaiCount}
+          weight={`${fmtKg(sumKg(selesaiRows))} kg`}
           rows={[
-            { l: 'Siap Diambil / Diantar (Di Rak)', n: 2, kg: '11,0', dot: 'bg-emerald-500' },
-            { l: 'Sudah Diterima Pelanggan / Closed', n: 10, kg: '43,5', dot: 'bg-emerald-600' },
+            { l: 'Siap Diambil / Diantar (Di Rak)', n: readyRows.length, kg: fmtKg(sumKg(readyRows)), dot: 'bg-emerald-500' },
+            { l: 'Sudah Diterima Pelanggan / Closed', n: closedRows.length, kg: fmtKg(sumKg(closedRows)), dot: 'bg-emerald-600' },
           ]}
-          foot={{ icon: <CheckCircle2 size={13} />, l: 'Rasio Tepat Waktu (SLA)', v: '100% on-schedule' }}
+          foot={{ icon: <CheckCircle2 size={13} />, l: 'Rasio Selesai', v: `${donePct}% tuntas` }}
         />
       </div>
 
       <div className="mt-[18px] grid gap-[18px] md:grid-cols-3">
-        <Money tone="white" label="Total Transaksi" icon={ReceiptText} value="Rp 945.000" note="• 16 Nota Pesanan" pill="Rasio Selesai 100%" />
-        <Money tone="green" label="Uang Tunai Masuk (Cash & COD)" icon={Banknote} value="Rp 620.000" note="Termasuk Rp 35.000 setoran COD kurir" pill="Lunas Kasir" />
-        <Money tone="indigo" label="Non-Tunai (QRIS & Transfer)" icon={QrCode} value="Rp 325.000" note="Semua dana otomatis masuk rekening toko" pill="BCA & QRIS" />
+        <Money tone="white" label="Total Transaksi" icon={ReceiptText} value={rp(totalOmzet)} note={`• ${totalCount} Nota Pesanan`} pill={`Rasio Selesai ${donePct}%`} />
+        <Money tone="green" label="Uang Tunai Masuk (Cash & COD)" icon={Banknote} value={rp(cashTotal)} note={`Belum lunas / COD: ${rp(codTotal)}`} pill="Lunas Kasir" />
+        <Money tone="indigo" label="Non-Tunai (QRIS & Transfer)" icon={QrCode} value={rp(nonCashTotal)} note="Semua dana otomatis masuk rekening toko" pill="BCA & QRIS" />
       </div>
 
       <section className="card mt-[24px] overflow-hidden px-[24px] pb-[16px] pt-[24px]">

@@ -203,4 +203,39 @@ class BackendCoreTest extends TestCase
         $shortPayRes->assertStatus(422)
             ->assertJsonStructure(['success', 'message', 'shortfall']);
     }
+
+    public function test_admin_can_reset_password_via_email_otp_code()
+    {
+        $sendRes = $this->postJson('/api/auth/forgot-password', [
+            'email' => 'admin@cahayalaundry.com',
+        ]);
+
+        $sendRes->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $code = \Illuminate\Support\Facades\DB::table('password_reset_codes')
+            ->where('email', 'admin@cahayalaundry.com')
+            ->value('code');
+
+        $this->assertNotNull($code);
+        $this->assertEquals(6, strlen($code));
+
+        $resetRes = $this->postJson('/api/auth/reset-password', [
+            'email' => 'admin@cahayalaundry.com',
+            'code' => $code,
+            'password' => 'newpass123',
+            'password_confirmation' => 'newpass123',
+        ]);
+
+        $resetRes->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $loginRes = $this->postJson('/api/auth/login', [
+            'email' => 'admin@cahayalaundry.com',
+            'password' => 'newpass123',
+        ]);
+
+        $loginRes->assertStatus(200)
+            ->assertJsonStructure(['access_token']);
+    }
 }

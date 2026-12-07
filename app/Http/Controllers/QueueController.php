@@ -89,20 +89,27 @@ class QueueController extends Controller
     }
 
     /**
-     * Update order status (antrean -> proses -> selesai -> diantar / diambil)
+     * Update order status (antrean -> proses -> selesai -> diantar / diambil) & optional payment_status
      */
     public function updateStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:antrean,proses,selesai,diantar,diambil,batal',
+            'status' => 'sometimes|in:antrean,proses,selesai,diantar,diambil,batal',
+            'payment_status' => 'sometimes|in:belum_lunas,lunas',
         ]);
 
         $order = Order::findOrFail($id);
         $oldStatus = $order->status;
-        $newStatus = $request->status;
 
-        $order->status = $newStatus;
+        if ($request->filled('status')) {
+            $order->status = $request->status;
+        }
+        if ($request->filled('payment_status')) {
+            $order->payment_status = $request->payment_status;
+        }
         $order->save();
+
+        $newStatus = $order->status;
 
         // Trigger notification tracking or mock WhatsApp gateway
         if ($newStatus === 'selesai' && !$order->wa_ready_sent_at) {
