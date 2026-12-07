@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\OutletSetting;
+use App\Models\User;
 use App\Services\WhatsAppMapsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class CourierController extends Controller
 {
@@ -142,6 +144,52 @@ class CourierController extends Controller
     }
 
     /**
+     * Daftar kurir yang tersedia untuk penugasan di tab Pengantaran
+     */
+    public function listCouriers()
+    {
+        $couriers = User::where('role', 'kurir')
+            ->select('id', 'name', 'phone')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $couriers,
+        ]);
+    }
+
+    /**
+     * Kasir menugaskan kurir ke pesanan pengantaran (sebelum/saat siap diantar)
+     */
+    public function assignCourier(Request $request, $id)
+    {
+        $order = Order::find($id);
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
+        }
+
+        $request->validate([
+            'courier_id' => 'required|integer|exists:users,id',
+        ]);
+
+        $courier = User::where('id', $request->courier_id)->where('role', 'kurir')->first();
+        if (!$courier) {
+            return response()->json(['success' => false, 'message' => 'Kurir tidak ditemukan.'], 422);
+        }
+
+        $order->courier_id = $courier->id;
+        $order->save();
+        $order->load(['items.product', 'user', 'courier']);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Kurir {$courier->name} berhasil ditugaskan.",
+            'data' => $order,
+        ]);
+    }
+
+    /**
      * Generate WhatsApp Click-to-Chat & Google Maps URL for External Courier Dispatch (RF-05, UC-05)
      * Updates order status to 'diantar' (Dalam Pengantaran)
      */
@@ -156,8 +204,16 @@ class CourierController extends Controller
             ], 404);
         }
 
+        if ($request->filled('courier_id')) {
+            $courier = User::where('id', $request->courier_id)->where('role', 'kurir')->first();
+            if ($courier) {
+                $order->courier_id = $courier->id;
+            }
+        }
+
         $courierPhone = $request->input('courier_phone')
             ?? $request->query('courier_phone')
+            ?? $order->courier?->phone
             ?? OutletSetting::first()?->default_courier_wa;
 
         if (!$courierPhone) {
@@ -175,7 +231,7 @@ class CourierController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'URL dispatch WhatsApp & Google Maps berhasil dibuat',
-            'data' => array_merge($payload, ['order_status' => $order->status]),
+            'data' => array_merge($payload, ['order_status' => $order->status, 'courier_id' => $order->courier_id]),
         ]);
     }
 

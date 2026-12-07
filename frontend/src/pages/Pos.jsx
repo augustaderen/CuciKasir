@@ -13,13 +13,21 @@ import DiscountSelect from '../components/DiscountSelect'
 import SpeedSelect from '../components/SpeedSelect'
 import StickyFooter from '../components/StickyFooter'
 
+const OUTLET_COORDS = { lat: -7.5592, lng: 110.8561 }
+function haversineKm(a, b) {
+  if (!a || !b) return null
+  const R = 6371, rad = d => (d * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
+
 const initialForm = {
   name: '', phone: '', delivery: 'outlet', address: '', loc: null,
   speedId: '', perfume: '', note: '', cart: [], discountId: 'none',
   payLater: false, method: 'tunai', received: '', qrisAmount: null,
   notify: true, mapFailed: false
 }
-
 export default function Pos() {
   const { session, catalog, orders, createOrder, editOrder, openLogin } = useApp()
   const navigate = useNavigate()
@@ -226,7 +234,6 @@ export default function Pos() {
     }))
     setErrors(prev => ({ ...prev, weight: null, cart: null }))
   }
-
   const addSatuan = quantities => {
     const category = catalog.satuan.find(item => item.cat === satuan)
     if (!category) return false
@@ -246,12 +253,17 @@ export default function Pos() {
     return true
   }
 
+  const maxRadiusKm = Number(catalog?.maxDeliveryRadiusKm || 5)
+  const distanceKm = form.delivery === 'kurir' && form.loc ? haversineKm(OUTLET_COORDS, form.loc) : null
+  const overRadius = distanceKm != null && distanceKm > maxRadiusKm
+
   const validate = () => {
     const next = {}
     if (!form.name.trim()) next.name = 'Nama pelanggan wajib diisi.'
     if (!validPhone(form.phone)) next.phone = 'Nomor WhatsApp tidak valid.'
     if (form.delivery === 'kurir' && !form.address.trim()) next.address = 'Alamat pengantaran wajib diisi.'
     if (form.delivery === 'kurir' && !form.loc && !form.mapFailed) next.loc = 'Pilih titik pengantaran di peta.'
+    if (form.delivery === 'kurir' && overRadius) next.loc = `Jarak pengantaran (${distanceKm.toFixed(1)} km) melebihi batas maksimal ${maxRadiusKm} km dari pengaturan Admin.`
     if (!speed) next.speed = 'Pilih kecepatan layanan.'
     if (!form.perfume) next.perfume = 'Pilih parfum.'
     if (!form.cart.length) next.cart = 'Pilih minimal satu layanan.'
@@ -371,6 +383,11 @@ export default function Pos() {
                   <LocationPicker value={form.loc} onChange={handleLocationChange} onFail={value => set('mapFailed', value)} />
                   {loadingAddress && <p className="text-xs text-indigo-600 mt-1">Mengambil alamat dari titik peta...</p>}
                   {addressError && <p className="text-xs text-red-600 mt-1">{addressError}</p>}
+                  {distanceKm != null && (
+                    <p className={`text-xs mt-1 font-medium ${overRadius ? 'text-red-600' : 'text-emerald-700'}`}>
+                      Jarak dari outlet: {distanceKm.toFixed(1)} km (Maks. {maxRadiusKm} km dari pengaturan Admin)
+                    </p>
+                  )}
                   {errors.loc && <div className="err">{errors.loc}</div>}
                 </div>
                 <div>

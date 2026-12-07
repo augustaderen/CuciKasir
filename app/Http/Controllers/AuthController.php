@@ -101,6 +101,55 @@ class AuthController extends Controller
         return $this->respondWithToken($token);
     }
 
+    /**
+     * Reset Kata Sandi Admin (verifikasi Email + No. WhatsApp terdaftar)
+     */
+    public function resetPassword(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email',
+            'phone' => 'required|string|min:8|max:30',
+            'password' => 'required|string|min:6|confirmed',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data reset kata sandi belum valid.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = User::where('email', trim($request->email))
+            ->where('role', 'admin')
+            ->first();
+
+        $norm = function ($p) {
+            $d = preg_replace('/[^0-9]/', '', (string) $p);
+            if (str_starts_with($d, '62')) {
+                $d = '0' . substr($d, 2);
+            } elseif ($d !== '' && !str_starts_with($d, '0')) {
+                $d = '0' . $d;
+            }
+            return $d;
+        };
+
+        if (!$user || $norm($user->phone) !== $norm($request->phone)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Email atau No. WhatsApp admin tidak cocok.',
+            ], 404);
+        }
+
+        $user->password = Hash::make($request->password);
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.',
+        ]);
+    }
+
     public function me()
     {
         return response()->json([

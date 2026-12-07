@@ -12,6 +12,7 @@ Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login']);
     Route::post('cashier-login', [AuthController::class, 'cashierLogin']);
     Route::post('register', [AuthController::class, 'register']);
+    Route::post('reset-password', [AuthController::class, 'resetPassword']);
 });
 
 // Protected Endpoints with JWT Authentication (2-Role: Admin & Kasir)
@@ -24,10 +25,12 @@ Route::middleware(['auth:api'])->group(function () {
         Route::post('refresh', [AuthController::class, 'refresh']);
     });
 
-    // Public for all authenticated (Services & Categories for POS)
+    // Public for all authenticated (Services, Categories, Settings & Couriers for POS)
     Route::get('services', [AdminController::class, 'listProducts']);
     Route::get('products', [AdminController::class, 'listProducts']); // backward-compatible alias
     Route::get('categories', [AdminController::class, 'listCategories']);
+    Route::get('settings', [AdminController::class, 'getSettings']);
+    Route::get('couriers', [CourierController::class, 'listCouriers']);
 
     // Kasir & Admin Scope (POS, Orders, Queue, & External Courier Dispatch)
     Route::middleware(['role:admin,kasir'])->group(function () {
@@ -48,6 +51,7 @@ Route::middleware(['auth:api'])->group(function () {
         Route::patch('orders/{id}/status', [QueueController::class, 'updateStatus']);
 
         // External Courier Dispatch via WhatsApp Click-to-Chat & Google Maps URL (Zero API Cost)
+        Route::patch('orders/{id}/assign-courier', [CourierController::class, 'assignCourier']);
         Route::post('deliveries/{id}/whatsapp-dispatch', [CourierController::class, 'dispatchWhatsApp']);
         Route::post('deliveries/{id}/proof', [CourierController::class, 'uploadProof']);
         Route::get('deliveries/{id}/proof', [CourierController::class, 'getProof']);
