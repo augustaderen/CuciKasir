@@ -1,5 +1,5 @@
 // Tab 4 - Kasir & Kurir: kelola kasir (kode login otomatis), radius antar, dan armada kurir. Struk tampil sebagai kolom ketiga.
-// Tombol Edit membuka pop up di tengah layar (sama seperti pop up Edit Cabang).
+// Tombol Edit dan Hapus membuka pop up di tengah layar (sama seperti pop up Cabang).
 import { Bike, ChevronDown, Copy, KeyRound, Save, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { MField, Modal, ModalActions, digits, mInput, modalPrimary, useToast } from '../../components/ui.jsx'
@@ -61,12 +61,30 @@ function EditModal({ title, sub, fields, initial, onSave, onClose }) {
   )
 }
 
-// 1 - Kasir: tambah (kode KSR-#### dibuat otomatis), salin kode, edit (pop up), hapus
+/** Pop up konfirmasi hapus di tengah layar (kasir dan kurir). `item` kosong = tertutup. */
+function ConfirmDelete({ item, label, onClose, onYes }) {
+  return (
+    <Modal open={Boolean(item)} onClose={onClose} width={400} labelledBy="del-title">
+      <h3 id="del-title" className="text-[16px] font-bold text-slate-900">Hapus {label} ini?</h3>
+      <p className="mt-2 text-[12.5px] leading-5 text-slate-500">
+        <b className="text-slate-800">{item?.name}</b> ({item?.code}) akan dihapus dari daftar, dan kode loginnya tidak bisa dipakai lagi.
+      </p>
+      <ModalActions onCancel={onClose} cancelW={106}>
+        <button type="button" onClick={onYes} className="inline-flex h-[44px] flex-1 items-center justify-center rounded-xl bg-red-600 text-[14px] font-semibold text-white hover:bg-red-700">
+          Ya, Hapus {label[0].toUpperCase() + label.slice(1)}
+        </button>
+      </ModalActions>
+    </Modal>
+  )
+}
+
+// 1 - Kasir: tambah (kode KSR-#### dibuat otomatis), salin kode, edit (pop up), hapus (konfirmasi)
 function Cashiers() {
   const { outlets } = useAdmin()
   const toast = useToast()
   const [name, setName] = useState('')
   const [editing, setEditing] = useState(null)
+  const [del, setDel] = useState(null)
   const [list, setList] = useState([
     { id: 1, name: 'Rina Sari', branch: 'Pusat Diponegoro', code: 'KSR-8492' },
     { id: 2, name: 'Hendra Setiawan', branch: 'Kaliurang Sleman', code: 'KSR-3921' },
@@ -82,6 +100,11 @@ function Cashiers() {
     setList([...list, { id: Date.now(), name: name.trim(), branch: outlets[0]?.name ?? '-', code }])
     setName('')
     toast(`Kasir ditambahkan, kode login ${code}`)
+  }
+  const remove = () => {
+    setList(list.filter((x) => x.id !== del.id))
+    toast('Kasir dihapus')
+    setDel(null)
   }
   return (
     <section className="card px-[22px] pb-[22px] pt-[22px]">
@@ -125,7 +148,7 @@ function Cashiers() {
                   Edit
                 </button>
                 <span className="mx-1.5 text-[8px] text-slate-300">●</span>
-                <button type="button" onClick={() => setList(list.filter((x) => x.id !== c.id))} className="text-red-500 hover:underline">
+                <button type="button" onClick={() => setDel(c)} className="text-red-500 hover:underline">
                   Hapus
                 </button>
               </span>
@@ -152,6 +175,7 @@ function Cashiers() {
           onClose={() => setEditing(null)}
         />
       )}
+      <ConfirmDelete item={del} label="kasir" onClose={() => setDel(null)} onYes={remove} />
     </section>
   )
 }
@@ -179,12 +203,13 @@ function Radius() {
   )
 }
 
-// 3 - Armada kurir: tambah driver (kode KUR-####), wilayah tugas, edit (pop up), hapus
+// 3 - Armada kurir: tambah driver (kode KUR-####), wilayah tugas, edit (pop up), hapus (konfirmasi)
 function Couriers() {
   const { outlets } = useAdmin()
   const toast = useToast()
   const [form, setForm] = useState({ name: '', wa: '', base: outlets[0]?.name ?? '' })
   const [editing, setEditing] = useState(null)
+  const [del, setDel] = useState(null)
   const [list, setList] = useState([
     { id: 1, name: 'Budi Prasetyo', base: 'Pusat Diponegoro', wa: '081388221004', code: 'KUR-3819', zone: 'Pusat Diponegoro' },
     { id: 2, name: 'Agus Setiawan', base: 'Kaliurang Sleman', wa: '082144556677', code: 'KUR-5512', zone: 'Kaliurang Sleman' },
@@ -200,6 +225,11 @@ function Couriers() {
   const copy = (c) => {
     navigator.clipboard?.writeText(c).catch(() => {})
     toast(`Kode ${c} disalin`)
+  }
+  const remove = () => {
+    setList(list.filter((x) => x.id !== del.id))
+    toast('Kurir dihapus')
+    setDel(null)
   }
   return (
     <section className="card px-[22px] pb-[22px] pt-[22px]">
@@ -273,7 +303,7 @@ function Couriers() {
               <button type="button" onClick={() => setEditing(c)} className="h-[28px] rounded-md bg-slate-200 px-3 text-[11.5px] font-semibold text-slate-700 hover:bg-slate-300">
                 Edit
               </button>
-              <button type="button" onClick={() => setList(list.filter((x) => x.id !== c.id))} className="h-[28px] rounded-md bg-red-50 px-3 text-[11.5px] font-semibold text-red-600 hover:bg-red-100">
+              <button type="button" onClick={() => setDel(c)} className="h-[28px] rounded-md bg-red-50 px-3 text-[11.5px] font-semibold text-red-600 hover:bg-red-100">
                 Hapus
               </button>
             </div>
@@ -299,6 +329,7 @@ function Couriers() {
           onClose={() => setEditing(null)}
         />
       )}
+      <ConfirmDelete item={del} label="kurir" onClose={() => setDel(null)} onYes={remove} />
     </section>
   )
 }
