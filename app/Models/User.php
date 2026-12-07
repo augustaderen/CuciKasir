@@ -17,6 +17,7 @@ class User extends Authenticatable implements JWTSubject
         'phone',
         'password',
         'role',
+        'cashier_code',
     ];
 
     protected $hidden = [
@@ -42,6 +43,7 @@ class User extends Authenticatable implements JWTSubject
             'role' => $this->role,
             'name' => $this->name,
             'email' => $this->email,
+            'cashier_code' => $this->cashier_code,
         ];
     }
 

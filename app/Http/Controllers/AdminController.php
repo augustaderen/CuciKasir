@@ -51,7 +51,7 @@ class AdminController extends Controller
     {
         return response()->json([
             'success' => true,
-            'data' => User::select('id', 'name', 'email', 'phone', 'role', 'created_at')->get(),
+            'data' => User::select('id', 'name', 'email', 'phone', 'role', 'cashier_code', 'created_at')->get(),
         ]);
     }
 
@@ -69,12 +69,20 @@ class AdminController extends Controller
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
 
+        $cashierCode = $request->cashier_code ? strtoupper(trim($request->cashier_code)) : null;
+        if ($request->role === 'kasir' && !$cashierCode) {
+            do {
+                $cashierCode = 'KSR-' . random_int(1000, 9999);
+            } while (User::where('cashier_code', $cashierCode)->exists());
+        }
+
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,
             'password' => Hash::make($request->password),
             'role' => $request->role,
+            'cashier_code' => $cashierCode,
         ]);
 
         return response()->json(['success' => true, 'message' => 'User berhasil dibuat', 'data' => $user], 201);
