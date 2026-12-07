@@ -12,7 +12,8 @@ import ChatTab from './tabs/ChatTab.jsx'
 
 const TABS = ['Toko & Cabang', 'Layanan & Parfum', 'Transaksi & Ongkir', 'Kasir & Kurir', 'Template Chat']
 
-// Tab 4 memakai 3 kolom (Struk ada di dalam tab); tab lain: konten kiri + Struk kanan
+// Semua tab memakai grid 3 kolom yang sama, jadi lebar Struk selalu 1/3 (sama dengan tab Kasir & Kurir).
+// Tab 4: Struk ada di dalam tab; tab lain: konten kiri (2 kolom) + Struk kanan (1 kolom)
 export default function Settings() {
   const toast = useToast()
   const { user } = useAuth()
@@ -36,8 +37,8 @@ export default function Settings() {
 
   return (
     <main className="px-[18px] pb-10 pt-[23px] sm:px-[34px]">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-[30px] font-extrabold tracking-tight text-slate-900">Dashboard Pengaturan Admin</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+        <h1 className="text-[24px] font-extrabold tracking-tight text-slate-900 sm:text-[30px]">Dashboard Pengaturan Admin</h1>
         <button type="button" disabled={!user} onClick={() => toast('Semua perubahan berhasil disimpan')} className="btn-primary h-[36px] px-5 !text-[12px]">
           Simpan Semua Perubahan
         </button>
@@ -61,9 +62,11 @@ export default function Settings() {
         ))}
       </div>
 
-      <div className={`mt-[24px] grid items-start gap-[25px] ${three ? 'xl:grid-cols-3' : 'xl:grid-cols-[minmax(0,1fr)_602px]'}`}>
-        <Gate>{body}
-        {!three && <Receipt />}</Gate>
+      <div className="mt-[24px] grid items-start gap-[25px] xl:grid-cols-3">
+        <Gate>
+          {three ? body : <div className="min-w-0 xl:col-span-2">{body}</div>}
+          {!three && <Receipt />}
+        </Gate>
       </div>
     </main>
   )

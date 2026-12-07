@@ -359,7 +359,7 @@ export default function Queue() {
         </div>
 
         <div className="mt-[16px] overflow-x-auto">
-          <div className="min-w-[1280px]">
+          <div className="min-w-[640px]">
             <div className={`grid ${COLS} items-center bg-slate-50 py-[12px] text-[11.5px] font-bold uppercase tracking-wide text-slate-500`}>
               <span className="pl-[23px]">No. Nota & Waktu</span>
               <span className="pl-[11px]">Data Pelanggan</span>
