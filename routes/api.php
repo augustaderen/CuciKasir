@@ -64,6 +64,7 @@ Route::middleware(['auth:api'])->group(function () {
         Route::get('users', [AdminController::class, 'listUsers']);
         Route::post('users', [AdminController::class, 'createUser']);
         Route::patch('users/{id}', [AdminController::class, 'updateUser']);
+        Route::delete('users/{id}', [AdminController::class, 'deleteUser']);
 
         Route::post('categories', [AdminController::class, 'createCategory']);
         Route::put('categories/{id}', [AdminController::class, 'updateCategory']);

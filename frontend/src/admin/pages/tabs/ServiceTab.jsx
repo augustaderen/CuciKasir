@@ -1,6 +1,6 @@
 // Tab 2 - Layanan & Parfum: jenis layanan, kecepatan (pop up), parfum (pop up), katalog kiloan, dan katalog satuan.
 import { ChevronDown, Plus, Shirt, Weight, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { EstInput, MField, Modal, ModalActions, SecHead, Toggle, digits, mInput, modalPrimary, useToast } from '../../components/ui.jsx'
 import { useAdmin } from '../../store.jsx'
 import { http } from '../../../services/http'
@@ -422,6 +422,7 @@ function SatuanModal({ open, onClose, onSave }) {
 }
 
 function PcsCatalog() {
+  const { user } = useAuth()
   const toast = useToast()
   const [open, setOpen] = useState(false)
   const [cats, setCats] = useState([
@@ -430,6 +431,61 @@ function PcsCatalog() {
     { id: 3, name: 'Perlengkapan Rumah', unit: 'Per M²', items: 'Gorden, Tirai, Karpet, Taplak', p: ['20000', '15000', '10000'] },
   ])
   const labels = ['Cuci Komplit (Rp)', 'Cuci Kering (Rp)', 'Setrika Saja (Rp)']
+
+  useEffect(() => {
+    if (DEMO || !user) return
+    http.get('/services').then(({ data }) => {
+      const list = (data?.data || []).filter((p) => (p.unit || 'kg') !== 'kg')
+      if (list.length) {
+        setCats(list.map((p) => ({
+          id: p.id,
+          name: p.name,
+          unit: `Per ${p.unit || 'pcs'}`,
+          items: p.category?.name || 'Layanan Satuan',
+          p: [String(Math.round(Number(p.price || 0))), String(Math.round(Number(p.price || 0) * 0.8)), String(Math.round(Number(p.price || 0) * 0.6))],
+        })))
+      }
+    }).catch(() => {})
+  }, [user])
+
+  const syncPcsPrice = async (c) => {
+    if (DEMO || !user) return
+    try {
+      await http.put(`/admin/services/${c.id}`, { name: c.name, price: Number(c.p[0]) || 0, unit: 'pcs' })
+      toast('Tarif layanan satuan disimpan ke database')
+    } catch {
+      toast('Gagal menyimpan tarif layanan satuan')
+    }
+  }
+
+  const addPcs = async (c) => {
+    if (!DEMO && user) {
+      try {
+        const { data } = await http.post('/admin/services', { category_id: 2, name: c.name, price: Number(c.p?.[0]) || 15000, unit: 'pcs' })
+        const p = data?.data
+        setCats([...cats, { id: p.id, name: p.name, unit: 'Per pcs', items: c.items || 'Layanan Satuan', p: [String(Math.round(Number(p.price))), String(Math.round(Number(p.price) * 0.8)), String(Math.round(Number(p.price) * 0.6))] }])
+        return toast('Layanan satuan disimpan ke database')
+      } catch {
+        return toast('Gagal menambahkan layanan satuan ke database')
+      }
+    }
+    setCats([...cats, c])
+    toast('Kategori satuan ditambahkan')
+  }
+
+  const removePcs = async (id) => {
+    if (cats.length <= 1) return toast('Minimal 1 layanan satuan harus aktif')
+    if (!DEMO && user) {
+      try {
+        await http.delete(`/admin/services/${id}`)
+      } catch {
+        return toast('Gagal menghapus layanan satuan dari database')
+      }
+    }
+    setCats(cats.filter((x) => x.id !== id))
+    toast('Layanan satuan dihapus')
+  }
+
   return (
     <section className="card px-6 pb-[24px] pt-[26px]">
       <SecHead n="05" title="Katalog Layanan Satuan">
@@ -448,11 +504,11 @@ function PcsCatalog() {
                 <p className="mt-0.5 text-[11px] text-slate-500">{c.items}</p>
               </div>
               <div className="flex items-center text-[11.5px] font-medium">
-                <button type="button" onClick={() => toast('Ubah nama kategori lewat kolom harga di bawah')} className="text-indigo-600 hover:underline">
-                  Edit
+                <button type="button" onClick={() => syncPcsPrice(c)} className="text-indigo-600 hover:underline">
+                  Simpan
                 </button>
                 <Sep />
-                <button type="button" onClick={() => cats.length > 1 && setCats(cats.filter((x) => x.id !== c.id))} className="text-red-500 hover:underline">
+                <button type="button" onClick={() => removePcs(c.id)} className="text-red-500 hover:underline">
                   Hapus
                 </button>
               </div>
@@ -466,6 +522,7 @@ function PcsCatalog() {
                     <input
                       value={c.p[i]}
                       onChange={(e) => setCats(cats.map((x) => (x.id === c.id ? { ...x, p: x.p.map((v, j) => (j === i ? digits(e.target.value) : v)) } : x)))}
+                      onBlur={() => i === 0 && syncPcsPrice(c)}
                       inputMode="numeric"
                       className="h-[34px] min-w-0 flex-1 rounded-sm border-2 border-slate-500 bg-white px-2 font-mono text-[11px] font-bold text-indigo-700 outline-none focus:border-indigo-500"
                     />
@@ -476,7 +533,7 @@ function PcsCatalog() {
           </div>
         ))}
       </div>
-      <SatuanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={(c) => { setCats([...cats, c]); toast('Kategori satuan ditambahkan') }} />
+      <SatuanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={addPcs} />
     </section>
   )
 }

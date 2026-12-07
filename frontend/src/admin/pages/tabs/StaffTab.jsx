@@ -133,9 +133,16 @@ function Cashiers() {
       setBusy(false)
     }
   }
-  const remove = () => {
+  const remove = async () => {
+    if (!DEMO && user) {
+      try {
+        await http.delete(`/admin/users/${del.id}`)
+      } catch {
+        return toast('Gagal menghapus kasir dari database')
+      }
+    }
     setList(list.filter((x) => x.id !== del.id))
-    toast('Kasir dihapus')
+    toast('Kasir dihapus dari database')
     setDel(null)
   }
   return (
@@ -266,32 +273,75 @@ function Radius() {
   )
 }
 
-// 3 - Armada kurir: tambah driver (kode KUR-####), wilayah tugas, edit (pop up), hapus (konfirmasi)
+// 3 - Armada kurir: sinkron ke tabel users (role='kurir') agar dropdown Pilih Kurir di Kasir otomatis update
 function Couriers() {
   const { outlets } = useAdmin()
+  const { user } = useAuth()
   const toast = useToast()
   const [form, setForm] = useState({ name: '', wa: '', base: outlets[0]?.name ?? '' })
   const [editing, setEditing] = useState(null)
   const [del, setDel] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [list, setList] = useState([
     { id: 1, name: 'Budi Prasetyo', base: 'Pusat Diponegoro', wa: '081388221004', code: 'KUR-3819', zone: 'Pusat Diponegoro' },
     { id: 2, name: 'Agus Setiawan', base: 'Kaliurang Sleman', wa: '082144556677', code: 'KUR-5512', zone: 'Kaliurang Sleman' },
   ])
-  const add = () => {
-    if (!form.name.trim() || !form.wa) return toast('Isi nama dan nomor WhatsApp kurir')
+
+  useEffect(() => {
+    if (DEMO || !user) return
+    http.get('/admin/users').then(({ data }) => {
+      const rows = (data?.data || []).filter((u) => u.role === 'kurir')
+      if (rows.length) {
+        setList(rows.map((u) => ({
+          id: u.id,
+          name: u.name,
+          base: outlets[0]?.name ?? 'Outlet Pusat',
+          wa: u.phone || '-',
+          code: `KUR-${String(u.id).padStart(4, '0')}`,
+          zone: outlets[0]?.name ?? 'Outlet Pusat',
+        })))
+      }
+    }).catch(() => {})
+  }, [user, outlets])
+
+  const add = async () => {
+    if (!form.name.trim() || !form.wa || busy) return toast('Isi nama dan nomor WhatsApp kurir')
     if (form.wa.length < 9) return toast('Nomor WhatsApp kurir minimal 9 angka')
-    const code = `KUR-${rand4()}`
-    setList([...list, { id: Date.now(), name: form.name.trim(), base: form.base, wa: form.wa, code, zone: form.base }])
-    setForm({ ...form, name: '', wa: '' })
-    toast(`Kurir ditambahkan, kode login ${code}`)
+    if (DEMO || !user) {
+      const code = `KUR-${rand4()}`
+      setList([...list, { id: Date.now(), name: form.name.trim(), base: form.base, wa: form.wa, code, zone: form.base }])
+      setForm({ ...form, name: '', wa: '' })
+      return toast(`Kurir ditambahkan, kode ${code}`)
+    }
+    setBusy(true)
+    try {
+      const slug = form.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '') || 'kurir'
+      const email = `${slug}.${rand4()}@cahayalaundry.com`
+      const { data } = await http.post('/admin/users', { name: form.name.trim(), email, phone: form.wa, password: 'password123', role: 'kurir' })
+      const u = data?.data
+      setList((prev) => [...prev, { id: u.id, name: u.name, base: form.base, wa: u.phone || form.wa, code: `KUR-${String(u.id).padStart(4, '0')}`, zone: form.base }])
+      setForm({ ...form, name: '', wa: '' })
+      toast('Kurir disimpan ke database & tersinkron ke Kasir')
+    } catch (e) {
+      toast(e.response?.data?.message || 'Gagal menambah kurir')
+    } finally {
+      setBusy(false)
+    }
   }
   const copy = (c) => {
     navigator.clipboard?.writeText(c).catch(() => {})
     toast(`Kode ${c} disalin`)
   }
-  const remove = () => {
+  const remove = async () => {
+    if (!DEMO && user) {
+      try {
+        await http.delete(`/admin/users/${del.id}`)
+      } catch {
+        return toast('Gagal menghapus kurir dari database')
+      }
+    }
     setList(list.filter((x) => x.id !== del.id))
-    toast('Kurir dihapus')
+    toast('Kurir dihapus dari database')
     setDel(null)
   }
   return (
@@ -385,7 +435,14 @@ function Couriers() {
             { key: 'wa', label: 'No. WhatsApp Kurir', type: 'tel', required: true, min: 9 },
             { key: 'base', label: 'Home Base', type: 'select', options: outlets.map((o) => o.name) },
           ]}
-          onSave={(v) => {
+          onSave={async (v) => {
+            if (!DEMO && user) {
+              try {
+                await http.patch(`/admin/users/${v.id}`, { name: v.name.trim(), phone: v.wa })
+              } catch {
+                return toast('Gagal memperbarui data kurir di database')
+              }
+            }
             setList(list.map((x) => (x.id === v.id ? { ...x, name: v.name.trim(), wa: v.wa, base: v.base } : x)))
             toast('Data kurir diperbarui')
           }}
