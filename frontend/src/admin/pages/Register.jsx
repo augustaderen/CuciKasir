@@ -3,14 +3,13 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { useToast } from '../components/ui.jsx'
-import { AuthShell, ErrorText, Field, PasswordInput, authButton, authInput } from '../components/AuthCard.jsx'
+import { AuthShell, Field, PhoneInput, PasswordInput, ErrorText, authInput, authButton } from '../components/AuthCard.jsx'
 
 export default function Register() {
   const { user, register } = useAuth()
   const toast = useToast()
   const nav = useNavigate()
   const [f, setF] = useState({ name: '', outlet: '', phone: '', email: '', pw: '', pw2: '' })
-  const [agree, setAgree] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   if (user) return <Navigate to="/admin" replace />
@@ -23,7 +22,6 @@ export default function Register() {
     if (f.phone.replace(/\D/g, '').length < 9) return setErr('Nomor WhatsApp minimal 9 angka.')
     if (f.pw.length < 8) return setErr('Kata sandi minimal 8 karakter.')
     if (f.pw !== f.pw2) return setErr('Konfirmasi sandi tidak sama.')
-    if (!agree) return setErr('Centang persetujuan Syarat & Ketentuan terlebih dulu.')
     setBusy(true)
     setErr('')
     try {
@@ -36,7 +34,6 @@ export default function Register() {
       setBusy(false)
     }
   }
-  const soon = (e) => { e.preventDefault(); toast('Halaman ini belum tersedia') }
 
   return (
     <AuthShell title="Daftar Akun Admin" sub="Buat akun pengelola untuk mulai mengatur cabang dan kasir laundry Anda." width={475}>
@@ -49,7 +46,7 @@ export default function Register() {
             <input id="r-outlet" value={f.outlet} onChange={set('outlet')} placeholder="Berkah Laundry" className={authInput} />
           </Field>
           <Field label="No. WhatsApp Admin" htmlFor="r-phone">
-            <input id="r-phone" value={f.phone} onChange={set('phone')} placeholder="0812-3456-7890" inputMode="tel" autoComplete="tel" className={authInput} />
+            <PhoneInput id="r-phone" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} placeholder="081234567890" />
           </Field>
         </div>
         <Field label="Email Admin" htmlFor="r-email">
@@ -63,14 +60,6 @@ export default function Register() {
             <PasswordInput id="r-pw2" value={f.pw2} onChange={set('pw2')} placeholder="Ulangi kata sandi" />
           </Field>
         </div>
-        <label className="flex items-start gap-2.5 pt-1 text-[11.5px] font-semibold leading-[18px] text-slate-700">
-          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-[3px] h-[15px] w-[15px] shrink-0 rounded border-slate-300 accent-indigo-600" />
-          <span>
-            Saya menyetujui{' '}
-            <button type="button" onClick={soon} className="font-semibold text-indigo-700 hover:underline">Syarat &amp; Ketentuan</button> serta{' '}
-            <button type="button" onClick={soon} className="font-semibold text-indigo-700 hover:underline">Kebijakan Privasi</button> CuciKasir.
-          </span>
-        </label>
         <button type="submit" disabled={busy} className={authButton + ' !mt-[18px]'}>
           {busy ? 'Memproses...' : 'Buat Akun & Masuk Dashboard'}
         </button>

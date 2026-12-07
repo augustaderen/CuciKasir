@@ -6,7 +6,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 
 const navCls = ({ isActive }) =>
-  `inline-flex h-[36px] items-center gap-[7px] rounded-xl px-[14px] text-[14px] font-semibold transition ${
+  `inline-flex h-[36px] flex-1 items-center justify-center gap-[7px] rounded-xl px-[10px] text-[13px] font-semibold transition sm:px-[14px] sm:text-[14px] lg:flex-none ${
     isActive ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
   }`
 
@@ -70,16 +70,16 @@ export default function Shell() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b-[3px] border-slate-200/80 bg-white">
-        <div className="flex h-[64px] items-center justify-between gap-4 pl-[28px] pr-[32px]">
-          <div className="flex flex-1 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-[16px] py-[10px] sm:px-[28px] lg:h-[64px] lg:flex-nowrap lg:py-0">
+          <div className="flex items-center gap-3 lg:flex-1">
             <Link to="/" className="flex items-center gap-1">
               <img src={import.meta.env.BASE_URL + 'logo.png'} alt="" className="h-[26px] w-auto" />
               <span className="text-[18px] font-bold tracking-tight text-indigo-600">KasirCuci</span>
             </Link>
-            <Link to="/" className="hidden text-xs font-semibold text-indigo-600 hover:underline sm:block">Ganti Peran</Link>
+            <Link to="/" className="text-xs font-semibold text-indigo-600 hover:underline">Ganti Peran</Link>
           </div>
 
-          <nav className="flex rounded-2xl border border-slate-200 bg-slate-50 p-[5px]" aria-label="Menu utama">
+          <nav className="order-3 flex w-full rounded-2xl border border-slate-200 bg-slate-50 p-[5px] lg:order-none lg:w-auto" aria-label="Menu utama">
             <NavLink to="/admin" end className={navCls}>
               <LayoutDashboard size={15} /> Dashboard Admin
             </NavLink>
@@ -88,7 +88,7 @@ export default function Shell() {
             </NavLink>
           </nav>
 
-          <div className="flex flex-1 items-center justify-end gap-3">
+          <div className="flex items-center justify-end gap-3 lg:flex-1">
             <Profile />
           </div>
         </div>
@@ -106,7 +106,7 @@ export default function Shell() {
         <Outlet />
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-[34px] py-[14px] text-[12px] text-slate-500">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-[18px] py-[14px] text-[12px] text-slate-500 sm:px-[34px]">
         <p className="flex items-center gap-2">
           © 2025 KasirCuci POS Network. Versi 3.4.1 (Pusat)
           <span className="h-[7px] w-[7px] rounded-full bg-emerald-500" />

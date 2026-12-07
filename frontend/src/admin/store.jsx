@@ -12,7 +12,7 @@ export const useAdmin = () => useContext(Ctx)
 
 export function AdminProvider({ children }) {
   const { user } = useAuth()
-  const [shop, setShop] = useState({ name: 'Cahaya Laundry', address: 'Jl. Surya Utama No. 45, Jebres, Surakarta', logo: null })
+  const [shop, setShop] = useState({ name: '', address: '', logo: null })
   const [outlets, setOutlets] = useState([
     { id: 1, code: 'OUTLET-01', name: 'Pusat Diponegoro', addr: 'Jl. Mawar No. 12, Sleman', wa: '0812-3456-7890', tag: 'Cabang Utama', main: true },
     { id: 2, code: 'OUTLET-02', name: 'Kaliurang Sleman', addr: 'Jl. Kaliurang KM 5.2, Pogung', wa: '0812-9988-7711', tag: 'Cabang Slamet Riyadi', main: false },

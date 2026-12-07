@@ -1,4 +1,4 @@
-// Bagian bersama halaman Masuk & Daftar admin: kerangka kartu, kolom isian, kolom kata sandi (ada ikon mata).
+// Bagian bersama halaman Masuk & Daftar admin: kerangka kartu, kolom isian, kolom nomor HP (angka saja), kolom kata sandi (ada ikon mata).
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 
@@ -10,7 +10,7 @@ export const authButton =
 export function AuthShell({ title, sub, width = 435, children }) {
   return (
     <main className="grid min-h-screen place-items-center bg-[#f8f9fd] px-5 py-12">
-      <div className="w-full rounded-[24px] bg-white px-8 pb-[30px] pt-[34px] shadow-[0_12px_34px_rgba(15,23,42,0.08)]" style={{ maxWidth: width }}>
+      <div className="w-full rounded-[24px] bg-white px-6 pb-[30px] pt-[34px] shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:px-8" style={{ maxWidth: width }}>
         <div className="flex items-center justify-center gap-2">
           <img src={import.meta.env.BASE_URL + 'logo.png'} alt="" className="h-[27px] w-auto" />
           <span className="text-[20px] font-semibold tracking-tight text-slate-900">KasirCuci</span>
@@ -34,6 +34,28 @@ export function Field({ label, htmlFor, aside, children }) {
       </div>
       <div className="mt-2">{children}</div>
     </div>
+  )
+}
+
+/**
+ * Kolom nomor HP / WhatsApp: hanya angka. Huruf, spasi, dan simbol (termasuk yang di-paste) otomatis dibuang.
+ * Pakai: <PhoneInput id="phone" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
+ * Catatan: onChange menerima STRING angka yang sudah bersih, bukan event.
+ */
+export function PhoneInput({ id, value, onChange, placeholder = '081234567890' }) {
+  return (
+    <input
+      id={id}
+      type="tel"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      maxLength={15}
+      autoComplete="tel"
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+      placeholder={placeholder}
+      className={authInput}
+    />
   )
 }
 
