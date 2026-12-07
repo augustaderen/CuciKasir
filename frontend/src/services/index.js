@@ -105,6 +105,7 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
     payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
     status: STATUS_FROM_API[o.status] || 'masuk',
     dispatch,
+    proof: o.delivery_proof_path ? { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null } : null,
     eta: o.deadline_at || o.created_at,
   }
 }
@@ -258,8 +259,19 @@ const api = {
     return data?.found ? data.data : null
   },
   nextInvoice: () => null,
-  async uploadProof(_orderId, p) {
-    return { photoReceipt: p.photoReceipt, photoPayment: p.photoPayment || null }
+  async uploadProof(orderId, p) {
+    if (!p?.photoReceipt) return { photoReceipt: null, photoPayment: null }
+    const res = await fetch(p.photoReceipt)
+    const blob = await res.blob()
+    const form = new FormData()
+    form.append('proof_image', blob, `proof-${orderId}.jpg`)
+    const { data } = await http.post(`/deliveries/${orderId}/proof`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+    return {
+      photoReceipt: data?.data?.delivery_proof_url || p.photoReceipt,
+      photoPayment: p.photoPayment || null,
+    }
   },
 }
 export const svc = DEMO ? demo : api

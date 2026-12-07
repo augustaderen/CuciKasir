@@ -3,6 +3,9 @@ import { ChevronDown, Plus, Shirt, Weight, X } from 'lucide-react'
 import { useState } from 'react'
 import { EstInput, MField, Modal, ModalActions, SecHead, Toggle, digits, mInput, modalPrimary, useToast } from '../../components/ui.jsx'
 import { useAdmin } from '../../store.jsx'
+import { http } from '../../../services/http'
+import { DEMO } from '../../../services'
+import { useAuth } from '../../auth.jsx'
 
 // Input angka rupiah (hanya menerima digit)
 const Money = ({ value, onChange, className = '', label }) => (
@@ -295,9 +298,49 @@ function KiloanModal({ open, onClose, onSave }) {
 
 function KiloanCatalog() {
   const { kiloan, setKiloan } = useAdmin()
+  const { user } = useAuth()
   const toast = useToast()
   const [edit, setEdit] = useState(null)
   const [open, setOpen] = useState(false)
+
+  const syncService = async (s) => {
+    if (DEMO || !user) return
+    try {
+      await http.put(`/admin/services/${s.id}`, { name: s.name, price: Number(s.price) || 0, unit: 'kg' })
+      toast('Layanan kiloan disimpan ke database')
+    } catch {
+      toast('Gagal menyimpan perubahan layanan')
+    }
+  }
+
+  const addService = async (row) => {
+    if (!DEMO && user) {
+      try {
+        const { data } = await http.post('/admin/services', { category_id: 1, name: row.name, price: Number(row.price) || 0, unit: 'kg' })
+        const p = data?.data
+        setKiloan([...kiloan, { id: p.id, name: p.name, desc: row.desc || 'Cuci Kiloan', price: Number(p.price) }])
+        return toast('Paket kiloan disimpan ke database')
+      } catch {
+        return toast('Gagal menambahkan layanan ke database')
+      }
+    }
+    setKiloan([...kiloan, row])
+    toast('Paket kiloan ditambahkan')
+  }
+
+  const removeService = async (id) => {
+    if (kiloan.length <= 1) return toast('Minimal 1 layanan kiloan harus aktif')
+    if (!DEMO && user) {
+      try {
+        await http.delete(`/admin/services/${id}`)
+      } catch {
+        return toast('Gagal menghapus layanan dari database')
+      }
+    }
+    setKiloan(kiloan.filter((x) => x.id !== id))
+    toast('Layanan kiloan dihapus')
+  }
+
   return (
     <section className="card px-6 pb-[24px] pt-[27px]">
       <SecHead n="04" title="Katalog Layanan Kiloan (Per KG)" sub="Tarif per kilogram (kg). Wajib minimal 1 layanan aktif.">
@@ -310,7 +353,7 @@ function KiloanCatalog() {
           <div key={s.id} className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 py-[17px] pl-[14px] pr-[16px]">
             <div className="min-w-0">
               {edit === s.id ? (
-                <input autoFocus value={s.name} onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} onBlur={() => { setEdit(null); toast('Layanan kiloan berhasil diperbarui') }} onKeyDown={(e) => e.key === 'Enter' && (setEdit(null), toast('Layanan kiloan berhasil diperbarui'))} className="h-[30px] w-[360px] max-w-full rounded-md border border-indigo-400 px-2 text-[13.5px] font-bold outline-none" />
+                <input autoFocus value={s.name} onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, name: e.target.value } : x)))} onBlur={() => { setEdit(null); syncService(s) }} onKeyDown={(e) => e.key === 'Enter' && (setEdit(null), syncService(s))} className="h-[30px] w-[360px] max-w-full rounded-md border border-indigo-400 px-2 text-[13.5px] font-bold outline-none" />
               ) : (
                 <p className="pl-[13px] text-[12px] font-bold text-slate-900">{s.name}</p>
               )}
@@ -321,6 +364,7 @@ function KiloanCatalog() {
               <input
                 value={s.price}
                 onChange={(e) => setKiloan(kiloan.map((x) => (x.id === s.id ? { ...x, price: Number(digits(e.target.value)) || 0 } : x)))}
+                onBlur={() => syncService(s)}
                 inputMode="numeric"
                 aria-label={`Tarif ${s.name}`}
                 className="h-[41px] w-[96px] rounded-lg border border-slate-200 bg-white text-center font-mono text-[17px] font-bold text-indigo-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -332,10 +376,7 @@ function KiloanCatalog() {
               <span className="text-[9px] text-slate-300">●</span>
               <button
                 type="button"
-                onClick={() => {
-                  if (kiloan.length <= 1) return toast('Minimal 1 layanan kiloan harus aktif')
-                  setKiloan(kiloan.filter((x) => x.id !== s.id))
-                }}
+                onClick={() => removeService(s.id)}
                 className="font-mono text-[13px] font-bold text-red-500 hover:underline"
               >
                 Hapus
@@ -344,7 +385,7 @@ function KiloanCatalog() {
           </div>
         ))}
       </div>
-      <KiloanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={(row) => { setKiloan([...kiloan, row]); toast('Paket kiloan ditambahkan') }} />
+      <KiloanModal key={String(open)} open={open} onClose={() => setOpen(false)} onSave={addService} />
     </section>
   )
 }

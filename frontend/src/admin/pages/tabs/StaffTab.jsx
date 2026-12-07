@@ -200,7 +200,14 @@ function Cashiers() {
             { key: 'name', label: 'Nama Lengkap Kasir', type: 'text', required: true },
             { key: 'branch', label: 'Outlet', type: 'select', options: outlets.map((o) => o.name) },
           ]}
-          onSave={(v) => {
+          onSave={async (v) => {
+            if (!DEMO && user) {
+              try {
+                await http.patch(`/admin/users/${v.id}`, { name: v.name.trim() })
+              } catch {
+                return toast('Gagal memperbarui data kasir di database')
+              }
+            }
             setList(list.map((x) => (x.id === v.id ? { ...x, name: v.name.trim(), branch: v.branch } : x)))
             toast('Data kasir diperbarui')
           }}
