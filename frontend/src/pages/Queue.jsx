@@ -25,15 +25,47 @@ export default function Queue() {
   const rows = base.filter(o => !q || (o.invoice+o.customer.name).toLowerCase().includes(q.toLowerCase()))
   const Stat = ({ l, v, s }) => <div className="card"><div className="text-[11px] font-semibold text-slate-500">{l}</div><div className="text-xl font-bold">{v} <span className="text-xs font-normal text-slate-500">{s}</span></div></div>
 
+  const sendToCourierGroup = (o) => {
+    const itemsText = (o.items || []).map(i => `${i.name || 'Layanan'} (${i.qty ?? i.quantity ?? 1} ${i.unit || 'kg'})`).join(' + ') || '-'
+    const addr = o.customer?.address || o.customer_address || o.address || ''
+    const lat = o.customer?.lat ?? o.latitude
+    const lng = o.customer?.lng ?? o.longitude
+    const mapsPin = lat && lng
+      ? `https://maps.google.com/?q=${lat},${lng}`
+      : (addr ? `https://maps.google.com/?q=${encodeURIComponent(addr)}` : '-')
+    const payStatus = o.payment_status === 'lunas' || o.paid ? 'LUNAS ✅' : 'COD (Belum Lunas)'
+    const msg = [
+      `🛵 *TUGAS PENGANTARAN — CAHAYA LAUNDRY*`,
+      `Halo *Tim Kurir*, berikut detail pesanan siap antar yang harus segera diproses ke alamat pelanggan:`,
+      `• *No. Nota:* #${o.invoice}`,
+      `• *Pelanggan:* ${o.customer?.name || o.customer_name || '-'}`,
+      `• *No. WA Pelanggan:* ${o.customer?.phone || o.customer_phone || '-'}`,
+      `• *Detail Paket:* ${itemsText}`,
+      `• *Alamat Tujuan:* ${addr || '-'}`,
+      `• *Maps Pin:* ${mapsPin}`,
+      `• *Status Tagihan:* *${payStatus}*`,
+      ``,
+      `⚠️ *PENGINGAT WAJIB KURIR:*`,
+      `1. Harap kirimkan *FOTO BUKTI PENERIMA* (paket diterima pelanggan/resepsionis kost) di ruang chat ini.`,
+      `2. Jika status *COD*, wajib lampirkan *FOTO BUKTI UANG TUNAI* sebelum tombol selesaikan order ditekan.`,
+      ``,
+      `Terima kasih, hati-hati di jalan! 🙏🛵`,
+      ``,
+      `_Silakan balas *AMBIL #${o.invoice}* bagi kurir yang merapat._`,
+    ].join('\n')
+    navigator.clipboard?.writeText(msg).catch(() => {})
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer')
+  }
+
   // Tombol utama tiap pesanan (satu per baris), mengikuti hak akses status dari katalog.
   const primary = o => {
     const kurir = o.delivery === 'kurir'
     if (o.status === 'masuk' && canMove(o, 'proses')) return { label:'Proses', run:() => setStatus(o, 'proses') }
     if (o.status === 'proses' && canMove(o, 'siap')) return kurir
-      ? { label:'Tugaskan Kurir', run: async () => { await setStatus(o, 'siap'); nav('/kasir/pengantaran') } }
+      ? { label:'Tugaskan Kurir', run: async () => { await setStatus(o, 'siap'); sendToCourierGroup(o); nav('/kasir/pengantaran') } }
       : { label:'Siap Ambil', cls:GREEN, run:() => setStatus(o, 'siap') }
     if (o.status === 'siap') return kurir
-      ? { label: o.dispatch?.status === 'dikirim' ? 'Pantau Kurir' : 'Tugaskan Kurir', run:() => nav('/kasir/pengantaran') }
+      ? { label: o.dispatch?.status === 'dikirim' ? 'Pantau Kurir' : 'Tugaskan Kurir', run:() => { if (o.dispatch?.status !== 'dikirim') sendToCourierGroup(o); nav('/kasir/pengantaran') } }
       : canMove(o, 'selesai') ? { label:'Tandai Selesai', cls:GREEN, run:() => setStatus(o, 'selesai') } : null
     return null
   }
@@ -74,8 +106,10 @@ export default function Queue() {
           </div>
           <div className="flex items-center gap-2">
             {act && <button className={`btn ${act.cls || ''}`} onClick={act.run}>{act.label}</button>}
-            <a href={waLink(o)} target="_blank" rel="noreferrer" aria-label="Kirim WhatsApp ke pelanggan" title="WhatsApp pelanggan"
-              className="w-9 h-9 grid place-items-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"><MessageCircle size={16}/></a>
+            {['siap', 'selesai'].includes(o.status) && (
+              <a href={waLink(o)} target="_blank" rel="noreferrer" aria-label="Kirim WhatsApp ke pelanggan" title="WhatsApp pelanggan"
+                className="w-9 h-9 grid place-items-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100"><MessageCircle size={16}/></a>
+            )}
             <button className="icon-btn" aria-label="Cetak nota" title="Cetak nota" onClick={() => printNow(o)}><Printer size={16}/></button>
           </div>
         </div>
