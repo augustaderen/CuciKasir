@@ -46,8 +46,57 @@ export default function LocationPicker({ value, onChange, onFail }) {
     : setMsg('Browser tidak mendukung geolokasi.')
   if (failed) return <div className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-800">Peta gagal dimuat. Isi alamat manual; titik koordinat belum terverifikasi.</div>
   return <div className="space-y-2">
-    <div ref={box} className="h-56 rounded-lg border z-0"/>
-    <div className="text-xs text-slate-600 flex items-center gap-1"><MapPin size={12}/>{value ? `Titik: ${value.lat}, ${value.lng} (geser pin untuk menyesuaikan)` : 'Klik peta untuk memilih titik pengantaran'}</div>
-    {msg && <div className="text-xs text-amber-700">{msg}</div>}
+    {/* PETA DAN KOLOM PENCARIAN */}
+    <div className="relative">
+
+    {/* AREA PETA */}
+    <div
+      ref={box}
+      className="h-72 rounded-lg border z-0"
+    />
+
+    {/* SEARCH BAR DI DALAM PETA */}
+    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[400] w-[75%] max-w-md">
+      <form
+        className="flex items-center bg-white rounded-lg shadow-md border overflow-hidden"
+        onSubmit={(e) => {
+          e.preventDefault()
+          search()
+        }}
+      >
+        <input
+          type="text"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Ketik nama lokasi / jalan di sini..."
+          className="flex-1 min-w-0 px-3 py-2 text-sm outline-none"
+        />
+
+        <button
+          type="submit"
+          className="px-3 py-2 text-indigo-600 hover:bg-indigo-50"
+          aria-label="Cari lokasi"
+        >
+          <Search size={17} />
+        </button>
+      </form>
+    </div>
   </div>
+  
+  {/* INFORMASI TITIK GPS */}
+  <div className="text-xs text-slate-600 flex items-center gap-1">
+    <MapPin size={12} />
+
+    {value
+      ? `Titik: ${value.lat}, ${value.lng} (geser pin untuk menyesuaikan)`
+      : 'Klik peta untuk memilih titik pengantaran'}
+  </div>
+
+  {msg && (
+    <div className="text-xs text-amber-700">
+      {msg}
+    </div>
+  )}
+</div>
+
 }

@@ -21,12 +21,14 @@ export default function App() {
       {!session && loginOpen && <LoginModal />}
 
       <main className="w-full flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-24">
+        
         {!session && (
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
-            <span className="flex items-center gap-2"><Eye size={16} />Mode pratinjau: Anda belum masuk. Transaksi, antrean, riwayat, dan pengantaran baru aktif setelah login kasir.</span>
-            <button className="btn flex items-center gap-1.5 !py-1.5" onClick={openLogin}><LogIn size={14} />Masuk</button>
+          <div className="mb-3 flex items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
+            <Eye size={16} className="shrink-0" />
+            <span> Mode pratinjau: Anda belum masuk. Transaksi, antrean, riwayat, dan pengantaran baru aktif setelah login kasir.</span>
           </div>
         )}
+
 
         {error && (
           <div role="alert" className="mb-3 flex justify-between bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3">

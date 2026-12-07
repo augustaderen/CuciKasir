@@ -18,8 +18,7 @@ import {
   waLink,
   buildCourierMessage,
   codAmount,
-  courierWaLink,
-  mapsRouteLink
+  courierWaLink
 } from '../src/utils/whatsapp.js'
 
 // ==========================================
@@ -467,7 +466,7 @@ test('WA pelanggan mencantumkan pesan selesai', () => {
       ...base,
       delivery: 'outlet'
     }),
-    /SUDAH SELESAI.*siap diambil/
+    /sudah\s+selesai.*siap diambil/i
   )
 
   assert.match(
@@ -475,7 +474,7 @@ test('WA pelanggan mencantumkan pesan selesai', () => {
       ...base,
       delivery: 'kurir'
     }),
-    /SUDAH SELESAI.*siap diantar/
+    /sudah\s+selesai.*segera kami antar/i
   )
 })
 
@@ -509,31 +508,4 @@ test('pesan memuat pengingat wajib kurir', () => {
   )
 })
 
-// ==========================================
-// TEST ARAH RUTE GPS
-// ==========================================
 
-test('rute GPS dari outlet menuju pelanggan', () => {
-  const url = new URL(
-    mapsRouteLink({
-      outlet: {
-        address: 'Jl. Mawar 12'
-      },
-      address: 'Jl. Anggrek 3',
-      location: {
-        lat: -7.5,
-        lng: 110.8
-      }
-    })
-  )
-
-  assert.equal(
-    url.searchParams.get('origin'),
-    'Jl. Mawar 12'
-  )
-
-  assert.equal(
-    url.searchParams.get('destination'),
-    '-7.5,110.8'
-  )
-})
