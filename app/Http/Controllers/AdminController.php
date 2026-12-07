@@ -62,7 +62,7 @@ class AdminController extends Controller
             'email' => 'required|email|unique:users,email',
             'phone' => 'nullable|string|max:20',
             'password' => 'required|string|min:6',
-            'role' => 'required|in:admin,kasir',
+            'role' => 'required|in:admin,kasir,kurir',
         ]);
 
         if ($validator->fails()) {
@@ -175,7 +175,7 @@ class AdminController extends Controller
             'name' => 'sometimes|required|string|max:100',
             'phone' => 'nullable|string|max:20',
             'password' => 'nullable|string|min:6',
-            'role' => 'sometimes|in:admin,kasir',
+            'role' => 'sometimes|in:admin,kasir,kurir',
         ]);
 
         if ($validator->fails()) {
@@ -192,6 +192,16 @@ class AdminController extends Controller
         $user->update($data);
 
         return response()->json(['success' => true, 'message' => 'Akun pengguna diperbarui', 'data' => $user]);
+    }
+
+    public function deleteUser($id)
+    {
+        $user = User::findOrFail($id);
+        if ($user->id === auth('api')->id()) {
+            return response()->json(['success' => false, 'message' => 'Tidak dapat menghapus akun sendiri.'], 422);
+        }
+        $user->delete();
+        return response()->json(['success' => true, 'message' => 'Akun pengguna dihapus']);
     }
 
     public function updateCategory(Request $request, $id)

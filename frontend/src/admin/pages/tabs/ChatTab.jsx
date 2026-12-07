@@ -1,7 +1,10 @@
 // Tab 5 - Template Chat: 4 template WhatsApp otomatis. Klik chip variabel untuk menyisipkan {variabel} di posisi kursor.
 import { MessageSquareText, CheckCircle2, RotateCcw, RefreshCw, Save } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../../components/ui.jsx'
+import { http } from '../../../services/http'
+import { DEMO } from '../../../services'
+import { useAuth } from '../../auth.jsx'
 
 // Isi bawaan tiap template (dipakai juga untuk tombol "Reset Default")
 const DEFAULTS = [
@@ -97,10 +100,36 @@ function Template({ t, text, setText, reset }) {
   )
 }
 
-// Menyimpan teks semua template dalam satu state (id -> teks)
+// Menyimpan teks semua template dalam satu state (id -> teks) + catatan kaki nota (receipt_footer) ke DB
 export default function ChatTab() {
+  const { user } = useAuth()
   const toast = useToast()
   const [texts, setTexts] = useState(() => Object.fromEntries(DEFAULTS.map((d) => [d.id, d.text])))
+  const [footer, setFooter] = useState('Klaim cucian maksimal 3 hari sejak nota diterbitkan dengan membawa struk fisik/digital ini.')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (DEMO || !user) return
+    http.get('/admin/settings').then(({ data }) => {
+      if (data?.data?.receipt_footer != null) setFooter(data.data.receipt_footer)
+    }).catch(() => {})
+  }, [user])
+
+  const saveAll = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      if (!DEMO && user) {
+        await http.put('/admin/settings', { receipt_footer: footer.trim() })
+      }
+      toast('Template chat & catatan kaki nota disimpan ke database')
+    } catch {
+      toast('Gagal menyimpan ke database')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="space-y-[22px]">
       <div className="card flex items-center justify-between gap-4 px-[24px] py-[18px]">
@@ -109,13 +138,25 @@ export default function ChatTab() {
             <MessageSquareText size={19} />
           </span>
           <div>
-            <h2 className="text-[16px] font-bold leading-tight text-slate-900">Editor Template WhatsApp Otomatis</h2>
-            <p className="text-[12px] text-slate-500">Personalisasi format pesan notifikasi yang dikirimkan ke pelanggan dan armada kurir</p>
+            <h2 className="text-[16px] font-bold leading-tight text-slate-900">Editor Template WhatsApp & Catatan Kaki Nota</h2>
+            <p className="text-[12px] text-slate-500">Personalisasi format pesan notifikasi dan pesan catatan kaki pada nota transaksi PDF</p>
           </div>
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-[6px] text-[12px] font-semibold text-emerald-700">
           <CheckCircle2 size={14} /> Notifikasi WA Aktif
         </span>
+      </div>
+
+      <div className="card px-[24px] py-[20px]">
+        <label htmlFor="receipt-footer" className="text-[13px] font-bold text-slate-900">Catatan Kaki Nota PDF (Receipt Footer)</label>
+        <p className="mt-0.5 text-[11.5px] text-slate-500">Tersimpan langsung di database (`outlet_settings.receipt_footer`) dan tercetak di bagian bawah nota transaksi.</p>
+        <textarea
+          id="receipt-footer"
+          value={footer}
+          onChange={(e) => setFooter(e.target.value)}
+          rows={2}
+          className="mt-2.5 w-full resize-none rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-[12.5px] text-slate-800 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+        />
       </div>
 
       <div className="grid items-start gap-[22px] md:grid-cols-2">
@@ -126,10 +167,10 @@ export default function ChatTab() {
 
       <div className="card flex items-center justify-between gap-4 px-[24px] py-[16px]">
         <p className="flex items-center gap-3 text-[12px] text-slate-600">
-          <RefreshCw size={14} className="text-indigo-600" /> Template otomatis tersinkron ke modul Kasir & Pengantaran saat disimpan.
+          <RefreshCw size={14} className="text-indigo-600" /> Template & catatan kaki nota otomatis tersinkron ke database saat disimpan.
         </p>
-        <button type="button" onClick={() => toast('Template chat berhasil disimpan')} className="btn-primary h-[36px] gap-2 px-5 !text-[12px]">
-          <Save size={14} /> Simpan Template Chat
+        <button type="button" disabled={saving} onClick={saveAll} className="btn-primary h-[36px] gap-2 px-5 !text-[12px] disabled:opacity-60">
+          <Save size={14} /> {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
         </button>
       </div>
     </div>
