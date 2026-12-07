@@ -54,3 +54,75 @@ export function buildCourierMessage(o, courier) {
   ].filter(x => x !== null).join('\n')
 }
 export const courierWaLink = (o, courier) => `https://wa.me/${String(courier.phone).replace(/\D/g, '')}?text=${encodeURIComponent(buildCourierMessage(o, courier))}`
+
+// ==========================================
+// TEMPLATE WHATSAPP GRUP KURIR
+// ==========================================
+
+export function buildCourierGroupMessage(order) {
+  const outletName = order.outlet?.name || 'Laundry'
+  const invoice = order.invoice || '-'
+  const customer = order.customer?.name || '-'
+
+  const phone = order.customer?.phone
+    ? String(order.customer.phone).replace(/\D/g, '')
+    : '-'
+
+  const details = (order.items || [])
+    .map(item => `${item.name} (${item.qty} ${item.unit})`)
+    .join(', ') || '-'
+
+  const address = order.address || '-'
+
+  const hasLocation =
+    Number.isFinite(Number(order.location?.lat)) &&
+    Number.isFinite(Number(order.location?.lng)) &&
+    order.location?.lat != null &&
+    order.location?.lng != null
+
+  const mapsQuery = hasLocation
+    ? `${order.location.lat},${order.location.lng}`
+    : address
+
+  const maps = address === '-' && !hasLocation
+    ? '-'
+    : `https://maps.google.com/?q=${encodeURIComponent(mapsQuery)}`
+
+  const total = Number(order.totals?.total || 0)
+  const paid = Number(order.payment?.paid || 0)
+  const remaining = Math.max(0, total - paid)
+
+  const isPaid = order.payment?.status === 'lunas'
+
+  const paymentStatus = isPaid
+    ? '*LUNAS*'
+    : '*COD (Belum Lunas)*'
+
+  const formatRupiah = value =>
+    `Rp ${value.toLocaleString('id-ID')}`
+
+  return [
+    `🛵 *TUGAS PENGANTARAN — ${outletName.toUpperCase()}*`,
+    '',
+    'Halo *Tim Kurir*, berikut detail pesanan siap antar yang harus segera diproses ke alamat pelanggan:',
+    '',
+    `• *No. Nota:* #${invoice}`,
+    `• *Pelanggan:* ${customer}`,
+    `• *No. WA Pelanggan:* ${phone}`,
+    `• *Detail Paket:* ${details}`,
+    `• *Alamat Tujuan:* ${address}`,
+    `• *Maps Pin:* ${maps}`,
+    `• *Status Tagihan:* ${paymentStatus}`,
+    ...(!isPaid
+      ? [`• *Nominal COD:* ${formatRupiah(remaining)}`]
+      : []),
+    '',
+    '⚠️ *PENGINGAT WAJIB KURIR:*',
+    '1. Harap kirimkan *FOTO BUKTI PENERIMA* (paket diterima pelanggan/resepsionis kost) di ruang chat ini.',
+    '2. Jika status *COD*, wajib lampirkan *FOTO BUKTI UANG TUNAI* sebelum tombol selesaikan order ditekan.',
+    '',
+    'Terima kasih, hati-hati di jalan! 🙏🛵',
+    '',
+    `_Silakan balas *AMBIL #${invoice}* bagi kurir yang merapat._`
+  ].join('\n')
+}
