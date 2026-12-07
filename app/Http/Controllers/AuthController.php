@@ -36,6 +36,40 @@ class AuthController extends Controller
         return $this->respondWithToken($token);
     }
 
+    /**
+     * Login Kasir menggunakan Kode Unik (KSR-xxxx) sesuai RF-01.1 & RF-03.1
+     */
+    public function cashierLogin(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'code' => ['required', 'string', 'regex:/^[A-Za-z]{3}-\d{4}$/'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Format kode kasir tidak valid (contoh: KSR-8492)',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $code = strtoupper(trim($request->code));
+        $user = User::where('cashier_code', $code)
+            ->whereIn('role', ['kasir', 'admin'])
+            ->first();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kode unik kasir tidak ditemukan.',
+            ], 401);
+        }
+
+        $token = auth('api')->login($user);
+
+        return $this->respondWithToken($token);
+    }
+
     public function register(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -105,6 +139,7 @@ class AuthController extends Controller
                 'email' => $user->email,
                 'phone' => $user->phone,
                 'role' => $user->role,
+                'cashier_code' => $user->cashier_code,
             ],
         ]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\OrderItem;
@@ -15,12 +16,19 @@ use Barryvdh\DomPDF\Facade\Pdf;
 class POSController extends Controller
 {
     /**
-     * Customer Lookup with Caching based on Phone Number
-     * Does not use separate customer table (reads latest info from orders table)
+     * Customer Lookup with Caching based on Phone Number (RF-04.1)
+     * Checks `customers` table first, with fallback to latest `orders` row.
      */
     public function lookupCustomer(Request $request)
     {
-        $phone = preg_replace('/[^0-9]/', '', $request->query('phone', ''));
+        $raw = preg_replace('/[^0-9]/', '', $request->query('phone', ''));
+        if (str_starts_with($raw, '62')) {
+            $phone = '0' . substr($raw, 2);
+        } elseif ($raw !== '' && !str_starts_with($raw, '0')) {
+            $phone = '0' . $raw;
+        } else {
+            $phone = $raw;
+        }
 
         if (strlen($phone) < 8) {
             return response()->json([
@@ -33,6 +41,22 @@ class POSController extends Controller
         $cacheKey = "customer_lookup_{$phone}";
 
         $customerData = Cache::remember($cacheKey, 600, function () use ($phone) {
+            $customer = Customer::where('phone', $phone)->first();
+            $totalOrders = Order::where('customer_phone', $phone)->count();
+
+            if ($customer) {
+                return [
+                    'customer_id' => $customer->id,
+                    'customer_name' => $customer->name,
+                    'customer_phone' => $customer->phone,
+                    'customer_address' => $customer->address,
+                    'latitude' => $customer->latitude,
+                    'longitude' => $customer->longitude,
+                    'last_order_at' => optional($customer->updated_at)->toIso8601String(),
+                    'total_orders' => $totalOrders,
+                ];
+            }
+
             $latestOrder = Order::where('customer_phone', $phone)
                 ->orderBy('id', 'desc')
                 ->first();
@@ -42,13 +66,14 @@ class POSController extends Controller
             }
 
             return [
+                'customer_id' => $latestOrder->customer_id,
                 'customer_name' => $latestOrder->customer_name,
                 'customer_phone' => $latestOrder->customer_phone,
                 'customer_address' => $latestOrder->customer_address,
                 'latitude' => $latestOrder->latitude,
                 'longitude' => $latestOrder->longitude,
                 'last_order_at' => $latestOrder->created_at->toIso8601String(),
-                'total_orders' => Order::where('customer_phone', $phone)->count(),
+                'total_orders' => $totalOrders,
             ];
         });
 
@@ -160,13 +185,31 @@ class POSController extends Controller
                 }
             }
 
-            // 5. Create Order
+            // 5. Upsert Customer & Create Order (RF-04.1)
+            $cleanPhone = preg_replace('/[^0-9]/', '', $request->customer_phone);
+            if (str_starts_with($cleanPhone, '62')) {
+                $cleanPhone = '0' . substr($cleanPhone, 2);
+            } elseif ($cleanPhone !== '' && !str_starts_with($cleanPhone, '0')) {
+                $cleanPhone = '0' . $cleanPhone;
+            }
+
+            $customer = Customer::updateOrCreate(
+                ['phone' => $cleanPhone],
+                [
+                    'name' => trim($request->customer_name),
+                    'address' => $request->customer_address ?: null,
+                    'latitude' => $request->latitude,
+                    'longitude' => $request->longitude,
+                ]
+            );
+
             $order = Order::create([
                 'invoice_number' => $invoiceNumber,
                 'user_id' => auth('api')->id(),
                 'courier_id' => null, // Courier will be assigned later or by queue
+                'customer_id' => $customer->id,
                 'customer_name' => trim($request->customer_name),
-                'customer_phone' => preg_replace('/[^0-9]/', '', $request->customer_phone),
+                'customer_phone' => $cleanPhone,
                 'customer_address' => $request->customer_address,
                 'delivery_type' => $request->delivery_type,
                 'latitude' => $request->latitude,

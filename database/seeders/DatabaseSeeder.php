@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             'phone' => '081234567891',
             'password' => Hash::make('password123'),
             'role' => 'kasir',
+            'cashier_code' => 'KSR-8492',
         ]);
 
         User::create([

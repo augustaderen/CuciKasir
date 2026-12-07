@@ -1,4 +1,4 @@
-﻿import { useState, useRef } from 'react'
+﻿import { useState, useRef, useEffect } from 'react'
 import { Trash2, Printer, RotateCcw, Check } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { calc, rp, validPhone, normPhone, onlyDigits, isDecimalInput } from '../utils/money'
@@ -27,6 +27,37 @@ export default function Pos() {
 
   const [loadingAddress, setLoadingAddress] = useState(false)
   const [addressError, setAddressError] = useState('')
+  const [customerFound, setCustomerFound] = useState(false)
+
+  // Auto-fill data pelanggan via nomor WhatsApp (RF-04.1)
+  useEffect(() => {
+    const digits = onlyDigits(f.phone)
+    if (!session || digits.length < 9) {
+      setCustomerFound(false)
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const hit = await svc.lookupCustomer(digits)
+        if (cancelled) return
+        if (hit?.customer_name) {
+          setCustomerFound(true)
+          setF(p => ({
+            ...p,
+            name: p.name.trim() ? p.name : hit.customer_name,
+            address: p.address.trim() ? p.address : (hit.customer_address || ''),
+            loc: p.loc || (hit.latitude != null && hit.longitude != null ? { lat: Number(hit.latitude), lng: Number(hit.longitude) } : null),
+          }))
+        } else {
+          setCustomerFound(false)
+        }
+      } catch {
+        if (!cancelled) setCustomerFound(false)
+      }
+    }, 450)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [f.phone, session])
 
   const handleLocationChange = async (loc) => {
     const requestId = ++addressRequest.current
@@ -201,7 +232,7 @@ export default function Pos() {
       <section className="card"><h2 className="font-bold text-indigo-700 mb-3">1. Data Pelanggan & Pengiriman</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <div><label className="lbl">Nama Pelanggan *</label><input className="inp" value={f.name} onChange={e=>set('name',e.target.value)} placeholder="Masukkan nama pelanggan..."/>{errs.name&&<div className="err">{errs.name}</div>}</div>
-          <div><label className="lbl">Nomor WhatsApp *</label><div className="flex gap-1"><span className="inp w-16 text-center">+62</span><input className="inp" type="tel" inputMode="numeric" maxLength={14} autoComplete="tel-national" value={f.phone} onChange={e=>set('phone',onlyDigits(e.target.value).slice(0,14))} placeholder="8xxxxxxxxxx"/></div>{errs.phone&&<div className="err">{errs.phone}</div>}</div>
+          <div><label className="lbl">Nomor WhatsApp *</label><div className="flex gap-1"><span className="inp w-16 text-center">+62</span><input className="inp" type="tel" inputMode="numeric" maxLength={14} autoComplete="tel-national" value={f.phone} onChange={e=>set('phone',onlyDigits(e.target.value).slice(0,14))} placeholder="8xxxxxxxxxx"/></div>{customerFound&&<p className="text-xs text-emerald-600 mt-1">✓ Pelanggan terdaftar ditemukan — data otomatis terisi</p>}{errs.phone&&<div className="err">{errs.phone}</div>}</div>
           <div><label className="lbl">Pengambilan</label><div className="flex bg-slate-50 rounded-lg p-1">{[['outlet','Ambil di Outlet'],['kurir','Antar Kurir']].map(([v,l])=><button key={v} onClick={()=>set('delivery',v)} className={`flex-1 rounded-md py-1.5 text-sm ${f.delivery===v?'bg-white shadow font-semibold':'text-slate-500'}`}>{l}</button>)}</div></div>
           <div><label className="lbl">Kecepatan Layanan *</label><SpeedSelect value={f.speedId} onChange={v=>set('speedId',v)} speeds={C.speeds}/>{errs.speed&&<div className="err">{errs.speed}</div>}</div>
 

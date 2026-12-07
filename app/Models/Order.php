@@ -13,6 +13,7 @@ class Order extends Model
         'invoice_number',
         'user_id',
         'courier_id',
+        'customer_id',
         'customer_name',
         'customer_phone',
         'customer_address',
@@ -56,6 +57,11 @@ class Order extends Model
     public function courier()
     {
         return $this->belongsTo(User::class, 'courier_id');
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class, 'customer_id');
     }
 
     public function items()

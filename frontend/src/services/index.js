@@ -46,6 +46,14 @@ const demo = {
   nextInvoice(outletId, orders) { return issueInvoice(outletId, orders, localStorage) },
   // Bukti pengantaran: di DEMO foto disimpan sebagai data URL (sudah dikompres) di localStorage.
   async uploadProof(_orderId, p) { return wait({ photoReceipt: p.photoReceipt, photoPayment: p.photoPayment || null }) },
+  async lookupCustomer(phone) {
+    const target = normalizePhone(phone)
+    if (target.length < 9) return null
+    const all = Object.values(OUTLETS).flatMap(o => read(ordKey(o.id), []))
+    const hit = all.find(o => normalizePhone(o.customer?.phone) === target)
+    if (!hit) return null
+    return { customer_name: hit.customer.name, customer_phone: target, customer_address: hit.address || '', latitude: hit.location?.lat ?? null, longitude: hit.location?.lng ?? null }
+  },
   async notify() { return { mode:'manual' } }, // DEMO: pengguna kirim sendiri lewat tautan wa.me
 }
 
@@ -122,16 +130,15 @@ function normalizePhone(phone) {
 }
 
 const api = {
-  async login(creds) {
-    const email = typeof creds === 'object' ? creds.email?.trim() : ''
-    const password = typeof creds === 'object' ? creds.password : ''
-    const { data } = await http.post('/auth/login', { email, password })
+  async login(code) {
+    const cleanCode = (typeof code === 'string' ? code : code?.code || '').trim().toUpperCase()
+    const { data } = await http.post('/auth/cashier-login', { code: cleanCode })
     const token = data.access_token
     setAuthToken(token)
     const u = data.user || {}
     const session = {
       token,
-      cashier: { id: u.id, code: u.role?.toUpperCase() || 'KASIR', name: u.name || u.email, email: u.email, role: u.role },
+      cashier: { id: u.id, code: u.cashier_code || cleanCode, name: u.name || u.email, email: u.email, role: u.role },
       outlet: DEFAULT_OUTLET,
     }
     writeSess(API_SESSION, session)
@@ -212,6 +219,12 @@ const api = {
     return api.listOrders()
   },
   async notify() { return { mode: 'manual' } },
+  async lookupCustomer(phone) {
+    const clean = normalizePhone(phone)
+    if (clean.length < 9) return null
+    const { data } = await http.get('/customers/lookup', { params: { phone: clean } })
+    return data?.found ? data.data : null
+  },
   nextInvoice: () => null,
   async uploadProof(_orderId, p) {
     return { photoReceipt: p.photoReceipt, photoPayment: p.photoPayment || null }
