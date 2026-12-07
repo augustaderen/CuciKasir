@@ -333,7 +333,7 @@ export default function Pos() {
     </div>
 
     <aside className="space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto">
-      <div className="text-sm font-bold">ðŸ§¾ Pratinjau Struk</div>
+      <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><span>Pratinjau Struk</span></div>
       <Receipt order={draft} printable={!saved}/>
       <button className="btn2 w-full flex items-center justify-center gap-2" disabled={!f.cart.length} onClick={()=>window.print()}><Printer size={14}/>Cetak Ulang Nota</button>
     </aside>
