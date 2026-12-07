@@ -29,13 +29,26 @@ const demo = {
     write(localStorage, ACCOUNTS, [...list, acc])
     return wait({ token: null, user: pub(acc) })
   },
-  async resetPassword({ email, phone, password }) {
+  async sendResetCode(email) {
     const key = email.trim().toLowerCase()
     const list = read(localStorage, ACCOUNTS, SEED)
-    const idx = list.findIndex((a) => a.email.toLowerCase() === key && num(a.phone) === num(phone))
-    if (idx < 0) throw new Error('Email atau No. WhatsApp admin tidak cocok.')
+    if (!list.some((a) => a.email.toLowerCase() === key)) throw new Error('Email admin tidak ditemukan.')
+    const code = String(Math.floor(100000 + Math.random() * 900000))
+    write(sessionStorage, `ck_reset_code_${key}`, { code, exp: Date.now() + 600000 })
+    return wait({ message: `Kode verifikasi 6 digit telah dikirim ke email ${key}.`, debug_code: code })
+  },
+  async resetPassword({ email, code, password }) {
+    const key = email.trim().toLowerCase()
+    const saved = read(sessionStorage, `ck_reset_code_${key}`, null)
+    if (!saved || saved.code !== String(code || '').trim() || Date.now() > saved.exp) {
+      throw new Error('Kode verifikasi salah atau sudah kedaluwarsa. Silakan kirim ulang kode.')
+    }
+    const list = read(localStorage, ACCOUNTS, SEED)
+    const idx = list.findIndex((a) => a.email.toLowerCase() === key)
+    if (idx < 0) throw new Error('Email admin tidak ditemukan.')
     list[idx] = { ...list[idx], password }
     write(localStorage, ACCOUNTS, list)
+    sessionStorage.removeItem(`ck_reset_code_${key}`)
     return wait({ message: 'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru.' })
   },
   async logout() {},
@@ -65,9 +78,14 @@ const api = {
       return fromApi((await http.post('/auth/register', body)).data)
     } catch (e) { throw apiError(e) }
   },
-  async resetPassword({ email, phone, password, passwordConfirmation }) {
+  async sendResetCode(email) {
     try {
-      const body = { email: email.trim(), phone: phone.trim(), password, password_confirmation: passwordConfirmation ?? password }
+      return (await http.post('/auth/forgot-password', { email: email.trim() })).data
+    } catch (e) { throw apiError(e) }
+  },
+  async resetPassword({ email, code, password, passwordConfirmation }) {
+    try {
+      const body = { email: email.trim(), code: String(code || '').trim(), password, password_confirmation: passwordConfirmation ?? password }
       return (await http.post('/auth/reset-password', body)).data
     } catch (e) { throw apiError(e) }
   },
@@ -100,6 +118,7 @@ export function AuthProvider({ children }) {
     demo: DEMO,
     login: async (id, pw) => start(await svc.login(id, pw)),
     register: async (d) => start(await svc.register(d)),
+    sendResetCode: async (email) => svc.sendResetCode(email),
     resetPassword: async (d) => svc.resetPassword(d),
     logout: async () => { await svc.logout(); setAuthToken(null); sessionStorage.removeItem(SESSION); setUser(null) },
   }), [user, start])

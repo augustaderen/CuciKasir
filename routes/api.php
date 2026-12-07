@@ -12,6 +12,7 @@ Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login']);
     Route::post('cashier-login', [AuthController::class, 'cashierLogin']);
     Route::post('register', [AuthController::class, 'register']);
+    Route::post('forgot-password', [AuthController::class, 'sendResetCode']);
     Route::post('reset-password', [AuthController::class, 'resetPassword']);
 });
 

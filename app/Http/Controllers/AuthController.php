@@ -4,7 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
@@ -102,13 +106,78 @@ class AuthController extends Controller
     }
 
     /**
-     * Reset Kata Sandi Admin (verifikasi Email + No. WhatsApp terdaftar)
+     * Kirim Kode OTP 6 Digit ke Email Admin untuk Reset Kata Sandi
+     */
+    public function sendResetCode(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => 'required|email',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Masukkan alamat email yang valid.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $email = strtolower(trim($request->email));
+        $user = User::where('email', $email)->where('role', 'admin')->first();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Email admin tidak ditemukan.',
+            ], 404);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $expiresAt = Carbon::now()->addMinutes(10);
+
+        DB::table('password_reset_codes')->where('email', $email)->delete();
+        DB::table('password_reset_codes')->insert([
+            'email' => $email,
+            'code' => $code,
+            'expires_at' => $expiresAt,
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ]);
+
+        $mailSent = false;
+        try {
+            Mail::raw(
+                "Halo {$user->name},\n\nKode verifikasi reset kata sandi Admin KasirCuci Anda adalah:\n\n{$code}\n\nKode ini berlaku selama 10 menit. Salin kode di atas dan tempelkan pada pop-up Reset Kata Sandi.\n\nAbaikan email ini jika Anda tidak meminta reset kata sandi.",
+                function ($msg) use ($email) {
+                    $msg->to($email)->subject('Kode Verifikasi Reset Kata Sandi — KasirCuci');
+                }
+            );
+            $mailSent = config('mail.default') !== 'log';
+        } catch (\Throwable $e) {
+            Log::warning('Gagal mengirim email reset password: ' . $e->getMessage());
+        }
+
+        $response = [
+            'success' => true,
+            'message' => 'Kode verifikasi 6 digit telah dikirim ke email ' . $email . '. Berlaku 10 menit.',
+            'expires_in_minutes' => 10,
+        ];
+
+        if (!$mailSent && config('app.debug')) {
+            $response['debug_code'] = $code;
+        }
+
+        return response()->json($response);
+    }
+
+    /**
+     * Reset Kata Sandi Admin menggunakan Email + Kode OTP 6 Digit
      */
     public function resetPassword(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
-            'phone' => 'required|string|min:8|max:30',
+            'code' => 'required|string|size:6',
             'password' => 'required|string|min:6|confirmed',
         ]);
 
@@ -120,29 +189,34 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $user = User::where('email', trim($request->email))
-            ->where('role', 'admin')
+        $email = strtolower(trim($request->email));
+        $code = trim($request->code);
+
+        $record = DB::table('password_reset_codes')
+            ->where('email', $email)
+            ->where('code', $code)
+            ->where('expires_at', '>=', Carbon::now())
             ->first();
 
-        $norm = function ($p) {
-            $d = preg_replace('/[^0-9]/', '', (string) $p);
-            if (str_starts_with($d, '62')) {
-                $d = '0' . substr($d, 2);
-            } elseif ($d !== '' && !str_starts_with($d, '0')) {
-                $d = '0' . $d;
-            }
-            return $d;
-        };
-
-        if (!$user || $norm($user->phone) !== $norm($request->phone)) {
+        if (!$record) {
             return response()->json([
                 'success' => false,
-                'message' => 'Email atau No. WhatsApp admin tidak cocok.',
+                'message' => 'Kode verifikasi salah atau sudah kedaluwarsa. Silakan kirim ulang kode.',
+            ], 422);
+        }
+
+        $user = User::where('email', $email)->where('role', 'admin')->first();
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun admin tidak ditemukan.',
             ], 404);
         }
 
         $user->password = Hash::make($request->password);
         $user->save();
+
+        DB::table('password_reset_codes')->where('email', $email)->delete();
 
         return response()->json([
             'success' => true,
