@@ -105,7 +105,9 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
     payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
     status: STATUS_FROM_API[o.status] || 'masuk',
     dispatch,
-    proof: o.delivery_proof_path ? { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null } : null,
+    proof: o.delivery_proof_path && !String(o.delivery_proof_path).startsWith('verified:')
+      ? { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null }
+      : null,
     eta: o.deadline_at || o.created_at,
   }
 }
@@ -199,6 +201,9 @@ const api = {
   },
   async createOrder(o) {
     const s = readSess(API_SESSION, null)
+    const frontTotal = Number(o.totals?.total || 0)
+    const frontPaid = Number(o.payment?.paid || 0)
+    const isLunas = o.payment?.status === 'lunas'
     const payload = {
       customer_name: o.customer?.name?.trim() || 'Pelanggan',
       customer_phone: normalizePhone(o.customer?.phone),
@@ -209,15 +214,20 @@ const api = {
       delivery_notes: o.note || null,
       service_type: o.speed?.id === 'reg' ? 'reguler' : 'express',
       items: (o.items || []).map(it => ({
-        product_id: Number(it.key),
-        quantity: Number(it.qty),
+        product_id: Number(it.key) || 1,
+        quantity: Number(it.qty) || 1,
         item_notes: it.type || null,
       })),
-      payment_status: o.payment?.status === 'lunas' ? 'lunas' : 'belum_lunas',
-      paid_amount: o.payment?.status === 'lunas' ? Number(o.payment?.paid || o.totals?.total || 0) : null,
+      payment_status: isLunas ? 'lunas' : 'belum_lunas',
+      paid_amount: isLunas && frontPaid > 0 && frontPaid < frontTotal ? frontPaid : null,
     }
-    const { data } = await http.post('/orders', payload)
-    return mapOrderFromApi(data.data, s?.outlet || DEFAULT_OUTLET)
+    try {
+      const { data } = await http.post('/orders', payload)
+      return mapOrderFromApi(data.data, s?.outlet || DEFAULT_OUTLET)
+    } catch (e) {
+      const firstErr = Object.values(e?.response?.data?.errors || {})[0]?.[0]
+      throw new Error(firstErr || e?.response?.data?.message || e.message || 'Gagal menyimpan transaksi')
+    }
   },
   async updateOrder(_outletId, id, patch) {
     if (patch.dispatch) {
