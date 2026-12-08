@@ -307,10 +307,14 @@ export default function Pos() {
     try {
       if (editing) {
         if (editing.status !== 'masuk') throw new Error('Hanya pesanan Antrean Masuk yang dapat diedit.')
-        if (editing.payment?.status === 'lunas' && totals.total !== editing.totals?.total) {
-          throw new Error('Total pesanan lunas berubah. Penyesuaian pembayaran harus melalui backend.')
-        }
         if (typeof editOrder !== 'function') throw new Error('Fungsi editOrder tidak tersedia di AppContext.')
+        // Sinkronkan bobot kiloan terbaru jika kasir mengubah input berat tanpa klik ulang kartu layanan
+        const parsedW = Number(String(weight).replace(',', '.'))
+        const syncedCart = form.cart.map(item =>
+          item.type === 'Kiloan' && Number.isFinite(parsedW) && parsedW > 0
+            ? { ...item, qty: parsedW }
+            : item
+        )
         // Jangan mengubah invoice, status, dan pembayaran yang sudah tercatat.
         await editOrder(editing, {
           customer: { name: form.name.trim(), phone: normPhone(form.phone) },
@@ -320,7 +324,7 @@ export default function Pos() {
           speed,
           perfume: form.perfume,
           note: form.note,
-          items: form.cart,
+          items: syncedCart,
           discountId: discount.id,
           totals
         })

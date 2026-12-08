@@ -70,14 +70,20 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
   const isPaid = o.payment_status === 'lunas'
   const speed = o.service_type === 'express' ? SPEEDS[1] : SPEEDS[0]
   const courierId = o.courier_id ? String(o.courier_id) : ''
+  const cachedProof = read(`ck_proof_${o.id}`, null)
+  const serverProof = o.delivery_proof_path && !String(o.delivery_proof_path).startsWith('verified:')
+    ? { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null }
+    : null
+  const proofObj = cachedProof?.photoReceipt ? cachedProof : serverProof
+
   let dispatch = null
   if (o.delivery_type === 'antar_jemput') {
     if (o.status === 'diantar') {
-      dispatch = { courierId, status: 'dikirim', sentAt: o.updated_at }
+      dispatch = { courierId, status: 'dikirim', sentAt: o.updated_at, proof: proofObj }
     } else if (o.status === 'diambil') {
-      dispatch = { courierId, status: 'diantar', deliveredAt: o.wa_picked_sent_at || o.updated_at }
+      dispatch = { courierId, status: 'diantar', deliveredAt: o.wa_picked_sent_at || o.updated_at, proof: proofObj }
     } else if (courierId) {
-      dispatch = { courierId, status: 'belum' }
+      dispatch = { courierId, status: 'belum', proof: proofObj }
     }
   }
   return {
@@ -105,14 +111,6 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
     payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
     status: STATUS_FROM_API[o.status] || 'masuk',
     dispatch,
-    proof: (() => {
-      const cached = read(`ck_proof_${o.id}`, null)
-      if (cached?.photoReceipt) return cached
-      if (o.delivery_proof_path && !String(o.delivery_proof_path).startsWith('verified:')) {
-        return { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null }
-      }
-      return null
-    })(),
     eta: o.deadline_at || o.created_at,
   }
 }
@@ -256,6 +254,9 @@ const api = {
     }
   },
   async updateOrder(_outletId, id, patch) {
+    if (patch.dispatch?.proof?.photoReceipt) {
+      try { write(`ck_proof_${id}`, patch.dispatch.proof) } catch { /* ignore quota */ }
+    }
     if (patch.dispatch) {
       const cid = patch.dispatch.courierId ? Number(patch.dispatch.courierId) : null
       if (patch.dispatch.status === 'dikirim') {
