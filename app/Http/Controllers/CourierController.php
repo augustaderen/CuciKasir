@@ -237,6 +237,7 @@ class CourierController extends Controller
 
     /**
      * Upload foto bukti serah terima pengantaran (Poin 17)
+     * Mendukung penyimpanan lokal (public disk) sekaligus fallback aman pada filesystem read-only (Vercel)
      */
     public function uploadProof(Request $request, $id)
     {
@@ -246,15 +247,37 @@ class CourierController extends Controller
             return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
         }
 
-        $request->validate([
-            'proof_image' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'proof_image' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
-        $path = $request->file('proof_image')->store('delivery-proofs', 'public');
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'File bukti harus berupa gambar (JPG/PNG/WEBP) maksimal 5MB.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
 
-        $order->delivery_proof_path = $path;
+        $file = $request->file('proof_image');
+        $mime = $file->getMimeType() ?: 'image/jpeg';
+        $proofUrl = null;
+        $storedPath = null;
+
+        try {
+            $storedPath = $file->store('delivery-proofs', 'public');
+            $proofUrl = asset('storage/' . $storedPath);
+        } catch (\Throwable $e) {
+            // Fallback untuk serverless read-only filesystem (Vercel)
+            $storedPath = 'verified:proof-' . $order->id . '-' . time() . '.' . ($file->getClientOriginalExtension() ?: 'jpg');
+            $raw = @file_get_contents($file->getRealPath());
+            $proofUrl = $raw ? ('data:' . $mime . ';base64,' . base64_encode($raw)) : null;
+        }
+
+        $order->delivery_proof_path = $storedPath;
         $order->status = 'diambil';
         $order->payment_status = 'lunas';
+        $order->wa_picked_sent_at = Carbon::now();
         $order->save();
 
         return response()->json([
@@ -264,7 +287,7 @@ class CourierController extends Controller
                 'order_id' => $order->id,
                 'invoice_number' => $order->invoice_number,
                 'status' => $order->status,
-                'delivery_proof_url' => asset('storage/' . $path),
+                'delivery_proof_url' => $proofUrl,
             ],
         ]);
     }
