@@ -117,6 +117,18 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
   }
 }
 
+function outletFromSettings(s) {
+  if (!s) return DEFAULT_OUTLET
+  return {
+    ...DEFAULT_OUTLET,
+    name: s.outlet_name || DEFAULT_OUTLET.name,
+    address: s.outlet_address || DEFAULT_OUTLET.address,
+    phone: s.outlet_phone || DEFAULT_OUTLET.phone,
+    logo: s.logo_data || null,
+    footer: s.receipt_footer || '',
+  }
+}
+
 function mapCatalogFromApi(services, settings, couriersApi) {
   const kiloan = []
   const byCat = {}
@@ -133,6 +145,9 @@ function mapCatalogFromApi(services, settings, couriersApi) {
   const couriers = (couriersApi || []).length
     ? couriersApi.map(c => ({ id: String(c.id), name: c.name, phone: String(c.phone || '').replace(/\D/g, '') }))
     : COURIERS
+  if (settings?.ui_config?.chat_templates) {
+    try { localStorage.setItem('ck_wa_templates', JSON.stringify(settings.ui_config.chat_templates)) } catch { /* ignore */ }
+  }
   return {
     kiloan: kiloan.length ? kiloan : KILOAN,
     satuan: Object.values(byCat).length ? Object.values(byCat) : SATUAN,
@@ -141,6 +156,8 @@ function mapCatalogFromApi(services, settings, couriersApi) {
     discounts: DISCOUNTS,
     deliveryFee: DELIVERY_FEE,
     maxDeliveryRadiusKm: Number(settings?.max_delivery_radius_km || 5),
+    outlet: outletFromSettings(settings),
+    transConfig: settings?.ui_config?.trans_config || { pickupOutlet: true, pickupCourier: true, payNow: true, payLater: true, methodCash: true, methodQris: true },
     couriers,
     permissions: PERMISSIONS.kasir,
   }
@@ -160,10 +177,11 @@ const api = {
     const token = data.access_token
     setAuthToken(token)
     const u = data.user || {}
+    const settingsRes = await http.get('/settings').catch(() => ({ data: { data: null } }))
     const session = {
       token,
       cashier: { id: u.id, code: u.cashier_code || cleanCode, name: u.name || u.email, email: u.email, role: u.role },
-      outlet: DEFAULT_OUTLET,
+      outlet: outletFromSettings(settingsRes?.data?.data),
     }
     writeSess(API_SESSION, session)
     return session
@@ -174,7 +192,10 @@ const api = {
     setAuthToken(s.token)
     try {
       await http.get('/auth/me')
-      return s
+      const settingsRes = await http.get('/settings').catch(() => ({ data: { data: null } }))
+      const updated = { ...s, outlet: outletFromSettings(settingsRes?.data?.data) }
+      writeSess(API_SESSION, updated)
+      return updated
     } catch {
       setAuthToken(null)
       sessionStorage.removeItem(API_SESSION)

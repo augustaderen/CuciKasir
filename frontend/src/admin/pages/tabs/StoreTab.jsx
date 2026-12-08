@@ -10,22 +10,37 @@ import { useAuth } from '../../auth.jsx'
 
 /** Pop up "Unggah / Ganti Logo Toko": pilih/tarik berkas, lihat berkas terpilih, lalu terapkan ke struk. */
 function LogoModal({ open, onClose }) {
-  const { shop, setShop } = useAdmin()
+  const { shop, saveLogo } = useAdmin()
   const toast = useToast()
   const input = useRef(null)
+  const [saving, setSaving] = useState(false)
   // Berkas yang sedang dipilih (default: logo bawaan sesuai desain)
-  const [file, setFile] = useState({ name: 'berkah-laundry-logo.png', size: '280 KB', res: '512 × 512 px', url: shop.logo })
+  const [file, setFile] = useState({ name: shop.logo ? 'logo-toko-aktif.png' : 'berkah-laundry-logo.png', size: shop.logo ? 'Tersimpan' : '280 KB', res: shop.logo ? 'Aktif' : '512 × 512 px', url: shop.logo })
   const pick = (f) => {
     if (!f) return
     if (!/^image\/(png|jpe?g|svg\+xml)$/.test(f.type)) return toast('Format harus PNG, JPG, atau SVG')
     if (f.size > 2 * 1024 * 1024) return toast('Ukuran logo maksimal 2 MB')
-    const url = URL.createObjectURL(f)
     const size = f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`
-    // Baca resolusi asli gambar supaya info berkas akurat
-    const img = new Image()
-    img.onload = () => setFile({ name: f.name, size, res: `${img.naturalWidth} × ${img.naturalHeight} px`, url })
-    img.onerror = () => setFile({ name: f.name, size, res: 'Resolusi tidak terbaca', url })
-    img.src = url
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '')
+      const img = new Image()
+      img.onload = () => {
+        // Kompres ke max 256px agar ringan disimpan ke database dan sinkron ke kasir
+        const max = 256
+        const scale = Math.min(1, max / Math.max(img.naturalWidth || max, img.naturalHeight || max))
+        const w = Math.max(1, Math.round((img.naturalWidth || max) * scale))
+        const h = Math.max(1, Math.round((img.naturalHeight || max) * scale))
+        const c = document.createElement('canvas')
+        c.width = w; c.height = h
+        c.getContext('2d').drawImage(img, 0, 0, w, h)
+        const compact = f.type === 'image/svg+xml' ? dataUrl : c.toDataURL('image/png', 0.9)
+        setFile({ name: f.name, size, res: `${img.naturalWidth} × ${img.naturalHeight} px`, url: compact })
+      }
+      img.onerror = () => setFile({ name: f.name, size, res: 'Resolusi tidak terbaca', url: dataUrl })
+      img.src = dataUrl
+    }
+    reader.readAsDataURL(f)
   }
   return (
     <Modal open={open} onClose={onClose} width={481} labelledBy="logo-title">
@@ -71,15 +86,23 @@ function LogoModal({ open, onClose }) {
       <ModalActions onCancel={onClose} cancelW={145}>
         <button
           type="button"
-          onClick={() => {
+          disabled={saving}
+          onClick={async () => {
             if (file.empty) return toast('Pilih berkas logo terlebih dulu')
-            setShop({ ...shop, logo: file.url })
-            toast('Logo toko berhasil diterapkan')
-            onClose()
+            setSaving(true)
+            try {
+              await saveLogo(file.url)
+              toast('Logo toko disimpan ke database & sinkron ke kasir')
+              onClose()
+            } catch {
+              toast('Gagal menyimpan logo toko')
+            } finally {
+              setSaving(false)
+            }
           }}
           className={modalPrimary}
         >
-          Simpan & Terapkan Logo
+          {saving ? 'Menyimpan...' : 'Simpan & Terapkan Logo'}
         </button>
       </ModalActions>
     </Modal>

@@ -2,6 +2,7 @@
 import { MessageSquareText, CheckCircle2, RotateCcw, RefreshCw, Save } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useToast } from '../../components/ui.jsx'
+import { useAdmin } from '../../store.jsx'
 import { http } from '../../../services/http'
 import { DEMO } from '../../../services'
 import { useAuth } from '../../auth.jsx'
@@ -105,23 +106,33 @@ const WA_TPL_KEY = 'ck_wa_templates'
 
 export default function ChatTab() {
   const { user } = useAuth()
+  const { uiConfig, saveUiConfig } = useAdmin()
   const toast = useToast()
   const [texts, setTexts] = useState(() => {
     const base = Object.fromEntries(DEFAULTS.map((d) => [d.id, d.text]))
     try {
       const saved = JSON.parse(localStorage.getItem(WA_TPL_KEY) || 'null')
-      return saved ? { ...base, ...saved } : base
+      return { ...base, ...(saved || {}), ...(uiConfig?.chat_templates || {}) }
     } catch {
-      return base
+      return { ...base, ...(uiConfig?.chat_templates || {}) }
     }
   })
   const [footer, setFooter] = useState('Klaim cucian maksimal 3 hari sejak nota diterbitkan dengan membawa struk fisik/digital ini.')
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    if (uiConfig?.chat_templates) {
+      setTexts((prev) => ({ ...prev, ...uiConfig.chat_templates }))
+    }
+  }, [uiConfig?.chat_templates])
+
+  useEffect(() => {
     if (DEMO || !user) return
     http.get('/admin/settings').then(({ data }) => {
       if (data?.data?.receipt_footer != null) setFooter(data.data.receipt_footer)
+      if (data?.data?.ui_config?.chat_templates) {
+        setTexts((prev) => ({ ...prev, ...data.data.ui_config.chat_templates }))
+      }
     }).catch(() => {})
   }, [user])
 
@@ -131,8 +142,12 @@ export default function ChatTab() {
     try {
       try { localStorage.setItem(WA_TPL_KEY, JSON.stringify(texts)) } catch { /* ignore */ }
       if (!DEMO && user) {
-        await http.put('/admin/settings', { receipt_footer: footer.trim() })
+        await http.put('/admin/settings', {
+          receipt_footer: footer.trim(),
+          ui_config: { chat_templates: texts },
+        })
       }
+      await saveUiConfig({ chat_templates: texts })
       toast('Template chat & catatan kaki nota disimpan & tersinkron ke Kasir')
     } catch {
       toast('Gagal menyimpan ke database')

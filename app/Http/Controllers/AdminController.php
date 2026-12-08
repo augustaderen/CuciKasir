@@ -144,6 +144,7 @@ class AdminController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'outlet_name' => 'sometimes|required|string|max:100',
+            'logo_data' => 'nullable|string',
             'outlet_address' => 'nullable|string',
             'outlet_phone' => 'nullable|string|max:30',
             'receipt_footer' => 'nullable|string',
@@ -151,14 +152,22 @@ class AdminController extends Controller
             'max_delivery_radius_km' => 'sometimes|numeric|min:0|max:100',
             'default_courier_wa' => 'nullable|string|max:30',
             'operational_hours' => 'nullable|string|max:100',
+            'ui_config' => 'sometimes|array',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
         }
 
+        $data = $validator->validated();
         $settings = OutletSetting::firstOrCreate([], ['outlet_name' => 'Cahaya Laundry']);
-        $settings->update($validator->validated());
+
+        if (isset($data['ui_config']) && is_array($data['ui_config'])) {
+            $existing = is_array($settings->ui_config) ? $settings->ui_config : [];
+            $data['ui_config'] = array_merge($existing, $data['ui_config']);
+        }
+
+        $settings->update($data);
 
         return response()->json([
             'success' => true,

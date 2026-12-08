@@ -1,7 +1,8 @@
 // Tab 3 - Transaksi & Ongkir: metode pengambilan, tarif ongkir, tipe transaksi, metode bayar, dan diskon/promo.
 import { Banknote, CheckCircle2, ClipboardList, Info, Pencil, QrCode, Store, Trash2, Truck, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SecHead, Toggle, useToast, digits, Modal, MField, mInput, ModalActions, modalPrimary } from '../../components/ui.jsx'
+import { useAdmin } from '../../store.jsx'
 
 /** Judul section: memakai SecHead yang sama dengan tab 1 & 2 supaya tampilannya seragam (badge nomor + jarak rapi). */
 function Head({ n, title, sub, right }) {
@@ -13,19 +14,29 @@ function Head({ n, title, sub, right }) {
 }
 const Must = () => <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-bold tracking-wide text-amber-800">WAJIB MIN. 1 AKTIF</span>
 
-// 01 - Metode pengambilan: minimal satu aktif
+// 01 - Metode pengambilan: minimal satu aktif (tersimpan otomatis ke DB)
 function Pickup() {
+  const { uiConfig, saveUiConfig } = useAdmin()
   const toast = useToast()
-  const [a, setA] = useState(true)
-  const [b, setB] = useState(true)
-  const guard = (other, set) => (v) => (!v && !other ? toast('Minimal 1 opsi pengambilan harus aktif') : set(v))
+  const tc = uiConfig?.trans_config || {}
+  const a = tc.pickupOutlet ?? true
+  const b = tc.pickupCourier ?? true
+  const update = (key, other) => async (v) => {
+    if (!v && !other) return toast('Minimal 1 opsi pengambilan harus aktif')
+    try {
+      await saveUiConfig({ trans_config: { [key]: v } })
+      toast('Pengaturan metode pengambilan disimpan')
+    } catch {
+      toast('Gagal menyimpan perubahan')
+    }
+  }
   return (
     <section className="card px-[25px] pb-[24px] pt-[22px]">
       <Head n="01" title="Metode Pengambilan Pakaian" sub="Pilihan serah-terima cucian bagi pelanggan. Wajib minimal 1 opsi aktif." right={<Must />} />
       <div className="mt-[18px] grid gap-[18px] md:grid-cols-2">
         {[
-          { on: a, set: guard(b, setA), icon: Store, t: 'Ambil di Outlet', m: 'Self-Pickup Counter', d: 'Pelanggan menyerahkan dan mengambil pakaian secara mandiri langsung di meja kasir outlet utama atau cabang.' },
-          { on: b, set: guard(a, setB), icon: Truck, t: 'Antar Kurir', m: 'Door-to-Door Delivery', d: 'Layanan penjemputan dan pengantaran laundry ke alamat rumah atau kantor pelanggan oleh armada kurir internal.' },
+          { on: a, set: update('pickupOutlet', b), icon: Store, t: 'Ambil di Outlet', m: 'Self-Pickup Counter', d: 'Pelanggan menyerahkan dan mengambil pakaian secara mandiri langsung di meja kasir outlet utama atau cabang.' },
+          { on: b, set: update('pickupCourier', a), icon: Truck, t: 'Antar Kurir', m: 'Door-to-Door Delivery', d: 'Layanan penjemputan dan pengantaran laundry ke alamat rumah atau kantor pelanggan oleh armada kurir internal.' },
         ].map((x) => (
           <div key={x.t} className="rounded-xl border border-slate-200 bg-slate-50 px-[19px] pb-[18px] pt-[16px]">
             <div className="flex items-center justify-between">
@@ -50,10 +61,25 @@ function Pickup() {
   )
 }
 
-// 02 - Tarif ongkir per KM
+// 02 - Tarif ongkir per KM (tersimpan ke DB saat selesai edit)
 function Shipping() {
-  const [rate, setRate] = useState('2500')
-  const [min, setMin] = useState('100000')
+  const { uiConfig, saveUiConfig } = useAdmin()
+  const toast = useToast()
+  const tc = uiConfig?.trans_config || {}
+  const [rate, setRate] = useState(String(tc.shippingRate ?? '2500'))
+  const [min, setMin] = useState(String(tc.freeShipMin ?? '100000'))
+  useEffect(() => {
+    if (tc.shippingRate != null) setRate(String(tc.shippingRate))
+    if (tc.freeShipMin != null) setMin(String(tc.freeShipMin))
+  }, [tc.shippingRate, tc.freeShipMin])
+  const persist = async (patch) => {
+    try {
+      await saveUiConfig({ trans_config: patch })
+      toast('Pengaturan ongkir disimpan')
+    } catch {
+      toast('Gagal menyimpan ongkir')
+    }
+  }
   return (
     <section className="card px-[25px] pb-[24px] pt-[22px]">
       <Head n="02" title="Tarif & Pengaturan Ongkos Kirim Kurir" sub="Berlaku otomatis saat kasir memilih metode Antar Kurir di kasir." />
@@ -63,7 +89,7 @@ function Shipping() {
         </label>
         <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-[9px]">
           <span className="text-[13px] font-medium text-slate-800">Rp</span>
-          <input id="rate" value={rate} onChange={(e) => setRate(digits(e.target.value))} inputMode="numeric" className="h-[34px] min-w-0 flex-1 border-2 border-slate-600 bg-white px-3 text-[13px] text-slate-900 outline-none" />
+          <input id="rate" value={rate} onChange={(e) => setRate(digits(e.target.value))} onBlur={() => persist({ shippingRate: rate })} inputMode="numeric" className="h-[34px] min-w-0 flex-1 border-2 border-slate-600 bg-white px-3 text-[13px] text-slate-900 outline-none" />
           <span className="text-[13px] font-medium text-slate-800">/ KM</span>
         </div>
         <p className="mt-2 text-[11px] text-slate-700">Dikalikan langsung dengan jarak tempuh (KM)</p>
@@ -82,26 +108,36 @@ function Shipping() {
             <br />
             Rp
           </span>
-          <input value={min} onChange={(e) => setMin(digits(e.target.value))} inputMode="numeric" aria-label="Minimal belanja gratis ongkir" className="h-[39px] w-[130px] rounded-lg border border-slate-300 bg-white text-center text-[13px] text-slate-900 outline-none focus:border-indigo-500" />
+          <input value={min} onChange={(e) => setMin(digits(e.target.value))} onBlur={() => persist({ freeShipMin: min })} inputMode="numeric" aria-label="Minimal belanja gratis ongkir" className="h-[39px] w-[130px] rounded-lg border border-slate-300 bg-white text-center text-[13px] text-slate-900 outline-none focus:border-indigo-500" />
         </div>
       </div>
     </section>
   )
 }
 
-// 03 - Bayar sekarang / bayar nanti (COD): minimal satu aktif
+// 03 - Bayar sekarang / bayar nanti (COD): minimal satu aktif (tersimpan otomatis ke DB)
 function PayType() {
+  const { uiConfig, saveUiConfig } = useAdmin()
   const toast = useToast()
-  const [a, setA] = useState(true)
-  const [b, setB] = useState(true)
-  const guard = (other, set) => (v) => (!v && !other ? toast('Minimal 1 tipe transaksi harus aktif') : set(v))
+  const tc = uiConfig?.trans_config || {}
+  const a = tc.payNow ?? true
+  const b = tc.payLater ?? true
+  const update = (key, other) => async (v) => {
+    if (!v && !other) return toast('Minimal 1 tipe transaksi harus aktif')
+    try {
+      await saveUiConfig({ trans_config: { [key]: v } })
+      toast('Pengaturan tipe pembayaran disimpan')
+    } catch {
+      toast('Gagal menyimpan perubahan')
+    }
+  }
   return (
     <section className="card px-[25px] pb-[24px] pt-[22px]">
       <Head n="03" title="Tipe Transaksi Pembayaran" sub="Kebijakan waktu pelunasan nota cucian. Wajib minimal 1 tipe aktif." right={<Must />} />
       <div className="mt-[18px] grid items-start gap-[18px] md:grid-cols-2">
         {[
-          { on: a, set: guard(b, setA), tone: 'bg-emerald-100 text-emerald-600', icon: CheckCircle2, t: 'Bayar Sekarang (Lunas di Muka)', s: 'STATUS NOTA: LUNAS', sc: 'text-emerald-700', d: 'Pelanggan langsung melunasi tagihan saat nota dibuat di kasir. Nota thermal mencantumkan lunas dan QRIS / Cash receipt.', f: 'Direkomendasikan untuk transaksi pelanggan walk-in & express.' },
-          { on: b, set: guard(a, setB), tone: 'bg-amber-100 text-amber-600', icon: ClipboardList, t: 'Bayar Nanti (Saat Ambil / COD)', s: 'STATUS NOTA: BELUM LUNAS', sc: 'text-amber-700', d: 'Pelanggan membayar saat cucian selesai diambil atau saat diantar kurir ke lokasi. Kasir menerima tagihan saat serah terima.', f: 'Mendukung pengiriman WhatsApp invoice reminder otomatis.' },
+          { on: a, set: update('payNow', b), tone: 'bg-emerald-100 text-emerald-600', icon: CheckCircle2, t: 'Bayar Sekarang (Lunas di Muka)', s: 'STATUS NOTA: LUNAS', sc: 'text-emerald-700', d: 'Pelanggan langsung melunasi tagihan saat nota dibuat di kasir. Nota thermal mencantumkan lunas dan QRIS / Cash receipt.', f: 'Direkomendasikan untuk transaksi pelanggan walk-in & express.' },
+          { on: b, set: update('payLater', a), tone: 'bg-amber-100 text-amber-600', icon: ClipboardList, t: 'Bayar Nanti (Saat Ambil / COD)', s: 'STATUS NOTA: BELUM LUNAS', sc: 'text-amber-700', d: 'Pelanggan membayar saat cucian selesai diambil atau saat diantar kurir ke lokasi. Kasir menerima tagihan saat serah terima.', f: 'Mendukung pengiriman WhatsApp invoice reminder otomatis.' },
         ].map((x) => (
           <div key={x.t} className="rounded-xl border border-slate-200 bg-slate-50 px-[15px] pb-[14px] pt-[16px]">
             <div className="flex items-center justify-between">
@@ -125,19 +161,29 @@ function PayType() {
   )
 }
 
-// 04 - Tunai / QRIS: minimal satu aktif
+// 04 - Tunai / QRIS: minimal satu aktif (tersimpan otomatis ke DB)
 function Methods() {
-  const [cash, setCash] = useState(true)
-  const [qris, setQris] = useState(true)
+  const { uiConfig, saveUiConfig } = useAdmin()
   const toast = useToast()
-  const guard = (other, set) => (v) => (!v && !other ? toast('Minimal 1 metode bayar harus aktif') : set(v))
+  const tc = uiConfig?.trans_config || {}
+  const cash = tc.methodCash ?? true
+  const qris = tc.methodQris ?? true
+  const update = (key, other) => async (v) => {
+    if (!v && !other) return toast('Minimal 1 metode bayar harus aktif')
+    try {
+      await saveUiConfig({ trans_config: { [key]: v } })
+      toast('Pengaturan metode bayar disimpan')
+    } catch {
+      toast('Gagal menyimpan perubahan')
+    }
+  }
   return (
     <section className="card px-[25px] pb-[22px] pt-[22px]">
       <Head n="04" title="Pilihan Metode Bayar (Payment Gateway & Cash)" sub="Metode pembayaran yang tersedia di layar kasir & struk." right={<Must />} />
       <div className="mt-[18px] space-y-3.5">
         {[
-          { on: cash, set: guard(qris, setCash), icon: Banknote, bg: 'bg-emerald-100 text-emerald-600', t: 'Tunai / Cash', tag: 'DEFAULT POS', tagCls: 'bg-emerald-50 text-emerald-700', d: 'Pencatatan uang tunai fisik kasir lengkap dengan hitung nominal diterima & kembalian otomatis.' },
-          { on: qris, set: guard(cash, setQris), icon: QrCode, bg: 'bg-indigo-100 text-indigo-600', t: 'QRIS Dinamis (QRIS Auto-Settlement)', tag: 'TERINTEGRASI', tagCls: 'bg-indigo-50 text-indigo-700', d: 'QRIS statis / dinamis QR merchant terintegrasi langsung pada nota thermal & layar display kasir.' },
+          { on: cash, set: update('methodCash', qris), icon: Banknote, bg: 'bg-emerald-100 text-emerald-600', t: 'Tunai / Cash', tag: 'DEFAULT POS', tagCls: 'bg-emerald-50 text-emerald-700', d: 'Pencatatan uang tunai fisik kasir lengkap dengan hitung nominal diterima & kembalian otomatis.' },
+          { on: qris, set: update('methodQris', cash), icon: QrCode, bg: 'bg-indigo-100 text-indigo-600', t: 'QRIS Dinamis (QRIS Auto-Settlement)', tag: 'TERINTEGRASI', tagCls: 'bg-indigo-50 text-indigo-700', d: 'QRIS statis / dinamis QR merchant terintegrasi langsung pada nota thermal & layar display kasir.' },
         ].map((x) => (
           <div key={x.t} className="flex items-center gap-3.5 rounded-xl border border-slate-200 bg-slate-50 px-[15px] py-[14px]">
             <span className={`grid h-[36px] w-[36px] shrink-0 place-items-center rounded-lg ${x.bg}`}>

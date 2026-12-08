@@ -36,7 +36,27 @@ export default function Pos() {
   const editId = searchParams.get('edit')
   const editing = editId ? orders.find(order => String(order.id) === editId) : null
 
-  const outlet = session?.outlet || GUEST_OUTLET
+  const outlet = catalog?.outlet || session?.outlet || GUEST_OUTLET
+  const tc = catalog?.transConfig || {}
+  const allowOutlet = tc.pickupOutlet !== false
+  const allowCourier = tc.pickupCourier !== false
+  const allowPayNow = tc.payNow !== false
+  const allowPayLater = tc.payLater !== false
+  const allowCash = tc.methodCash !== false
+  const allowQris = tc.methodQris !== false
+
+  useEffect(() => {
+    setForm(prev => {
+      let next = prev
+      if (prev.delivery === 'outlet' && !allowOutlet && allowCourier) next = { ...next, delivery: 'kurir' }
+      if (prev.delivery === 'kurir' && !allowCourier && allowOutlet) next = { ...next, delivery: 'outlet' }
+      if (!prev.payLater && !allowPayNow && allowPayLater) next = { ...next, payLater: true }
+      if (prev.payLater && !allowPayLater && allowPayNow) next = { ...next, payLater: false }
+      if (prev.method === 'tunai' && !allowCash && allowQris) next = { ...next, method: 'qris' }
+      if (prev.method === 'qris' && !allowQris && allowCash) next = { ...next, method: 'tunai' }
+      return next
+    })
+  }, [allowOutlet, allowCourier, allowPayNow, allowPayLater, allowCash, allowQris])
   const cashierName = session?.cashier?.name || 'Pratinjau'
 
   const [form, setForm] = useState(initialForm)
@@ -362,7 +382,7 @@ export default function Pos() {
             <div>
               <label className="lbl">Pengambilan</label>
               <div className="flex bg-slate-50 rounded-lg p-1">
-                {[['outlet', 'Ambil di Outlet'], ['kurir', 'Antar Kurir']].map(([value, label]) => (
+                {[['outlet', 'Ambil di Outlet', allowOutlet], ['kurir', 'Antar Kurir', allowCourier]].filter(([, , ok]) => ok).map(([value, label]) => (
                   <button key={value} type="button" onClick={() => set('delivery', value)}
                     className={`flex-1 rounded-md py-1.5 text-sm ${form.delivery === value ? 'bg-white shadow font-semibold' : 'text-slate-500'}`}>
                     {label}
@@ -517,7 +537,7 @@ export default function Pos() {
             <>
               <label className="lbl">Tipe Transaksi Pembayaran</label>
               <div className="flex bg-slate-50 rounded-lg p-1 mb-3">
-                {[[false, 'Bayar Sekarang (Lunas)'], [true, 'Bayar Nanti (Saat Ambil / COD)']].map(([value, label]) => (
+                {[[false, 'Bayar Sekarang (Lunas)', allowPayNow], [true, 'Bayar Nanti (Saat Ambil / COD)', allowPayLater]].filter(([, , ok]) => ok).map(([value, label]) => (
                   <button key={label} type="button" onClick={() => setForm(prev => ({ ...prev, payLater: value, qrisAmount: null }))}
                     className={`flex-1 rounded-md py-2 text-sm font-semibold ${form.payLater === value ? 'bg-green-600 text-white' : 'text-slate-500'}`}>
                     {label}
@@ -529,7 +549,7 @@ export default function Pos() {
                   <div>
                     <label className="lbl">Pilih Metode Bayar</label>
                     <div className="flex bg-slate-50 rounded-lg p-1">
-                      {[['tunai', 'Tunai / Cash'], ['qris', 'QRIS']].map(([value, label]) => (
+                      {[['tunai', 'Tunai / Cash', allowCash], ['qris', 'QRIS', allowQris]].filter(([, , ok]) => ok).map(([value, label]) => (
                         <button key={value} type="button" onClick={() => setForm(prev => ({ ...prev, method: value, qrisAmount: null }))}
                           className={`flex-1 rounded-md py-1.5 text-sm ${form.method === value ? 'bg-white shadow font-semibold' : 'text-slate-500'}`}>
                           {label}

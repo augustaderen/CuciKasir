@@ -8,10 +8,10 @@ import Modal from './Modal'
 const initials = name => name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
 
 export default function Navbar() {
-  const { session, logout, openLogin } = useApp()
+  const { session, catalog, logout, openLogin } = useApp()
   const [menu, setMenu] = useState(false), [confirm, setConfirm] = useState(false)
   const cls = ({ isActive }) => `flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap ${isActive ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`
-  const o = session?.outlet
+  const o = catalog?.outlet || session?.outlet
 
   // Header menempel di atas (sticky) dan memakai lebar penuh, sehingga logo berada di pojok kiri.
   return <header className="sticky top-0 z-50 w-full bg-white border-b border-slate-200 shadow-sm print:hidden">
