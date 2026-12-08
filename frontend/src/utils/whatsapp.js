@@ -53,7 +53,7 @@ export function buildCourierMessage(o, courier) {
     ...reminders.map((t, i) => `${i + 1}. ${t}`),
   ].filter(x => x !== null).join('\n')
 }
-export const courierWaLink = (o, courier) => `https://wa.me/${String(courier.phone).replace(/\D/g, '')}?text=${encodeURIComponent(buildCourierMessage(o, courier))}`
+export const courierWaLink = (o, courier) => `https://wa.me/62${normPhone(courier.phone)}?text=${encodeURIComponent(buildCourierMessage(o, courier))}`
 
 // ==========================================
 // TEMPLATE WHATSAPP GRUP KURIR
