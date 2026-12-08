@@ -44,6 +44,9 @@ export default function Pos() {
   const allowPayLater = tc.payLater !== false
   const allowCash = tc.methodCash !== false
   const allowQris = tc.methodQris !== false
+  const cashierName = session?.cashier?.name || 'Pratinjau'
+
+  const [form, setForm] = useState(initialForm)
 
   useEffect(() => {
     setForm(prev => {
@@ -57,9 +60,6 @@ export default function Pos() {
       return next
     })
   }, [allowOutlet, allowCourier, allowPayNow, allowPayLater, allowCash, allowQris])
-  const cashierName = session?.cashier?.name || 'Pratinjau'
-
-  const [form, setForm] = useState(initialForm)
   const [tab, setTab] = useState('kiloan')
   const [weight, setWeight] = useState('')
   const [errors, setErrors] = useState({})
