@@ -1,7 +1,7 @@
 // Tab 3 - Transaksi & Ongkir: metode pengambilan, tarif ongkir, tipe transaksi, metode bayar, dan diskon/promo.
-import { Banknote, CheckCircle2, ClipboardList, Info, PlusCircle, QrCode, Store, Trash2, Truck, Plus } from 'lucide-react'
+import { Banknote, CheckCircle2, ClipboardList, Info, Pencil, QrCode, Store, Trash2, Truck, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { SecHead, Toggle, useToast, digits } from '../../components/ui.jsx'
+import { SecHead, Toggle, useToast, digits, Modal, MField, mInput, ModalActions, modalPrimary } from '../../components/ui.jsx'
 
 /** Judul section: memakai SecHead yang sama dengan tab 1 & 2 supaya tampilannya seragam (badge nomor + jarak rapi). */
 function Head({ n, title, sub, right }) {
@@ -153,28 +153,45 @@ function Methods() {
           </div>
         ))}
       </div>
-      <div className="mt-[18px] flex items-center justify-between gap-3 border-t border-slate-100 pt-[16px] text-[13px] text-slate-800">
-        <button type="button" onClick={() => toast('Form rekening transfer bank akan tersedia setelah integrasi gateway')} className="inline-flex items-center gap-2 hover:text-indigo-700">
-          <PlusCircle size={16} /> + Tambah Metode Rekening / Transfer Bank
-        </button>
+      <div className="mt-[18px] flex items-center justify-end border-t border-slate-100 pt-[16px]">
         <span className="font-mono text-[11px] text-slate-600">Gateway: MIDTRANS / XENDIT READY</span>
       </div>
     </section>
   )
 }
 
-// 05 - Daftar promo diskon (persen 1-100)
+// 05 - Daftar promo diskon (persen 1-100), tambah / ubah lewat pop up
 function Promos() {
+  const toast = useToast()
   const [list, setList] = useState([
     { id: 1, name: 'Promo Member (10%)', d: 'Berlaku untuk pelanggan terdaftar member prioritas', v: '10' },
     { id: 2, name: "Jum'at Berkah (15%)", d: "Diskon khusus pemesanan hari Jum'at", v: '15' },
     { id: 3, name: 'Pelajar & Mahasiswa (5%)', d: 'Klaim wajib tunjukkan Kartu Tanda Pelajar / Mahasiswa', v: '5' },
     { id: 4, name: 'Diskon Pelanggan Baru (20%)', d: 'Hanya untuk nota transaksi pertama nomor HP pelanggan', v: '20' },
   ])
+  // form pop up: id null = tambah baru, id berisi = edit
+  const [form, setForm] = useState(null)
+  const close = () => setForm(null)
+
+  const save = () => {
+    const name = form.name.trim()
+    const v = Number(form.v)
+    if (!name) return toast('Nama promo wajib diisi')
+    if (!v || v < 1 || v > 100) return toast('Besar diskon harus 1 - 100%')
+    if (form.id) {
+      setList(list.map((x) => (x.id === form.id ? { ...x, name, v: String(v) } : x)))
+      toast('Promo diperbarui')
+    } else {
+      setList([...list, { id: Date.now(), name, d: 'Promo diskon transaksi', v: String(v) }])
+      toast('Promo ditambahkan')
+    }
+    close()
+  }
+
   return (
     <section className="card px-[25px] pb-[22px] pt-[22px]">
       <SecHead n="05" title="Katalog Diskon & Promo Transaksi" sub="Potongan harga yang dapat dipilih kasir dalam bentuk persentase (1% - 100%).">
-        <button type="button" onClick={() => setList([...list, { id: Date.now(), name: 'Promo Baru', d: 'Deskripsi promo', v: '5' }])} className="inline-flex items-center gap-2 text-[13px] text-slate-800 hover:text-indigo-700">
+        <button type="button" onClick={() => setForm({ id: null, name: '', v: '' })} className="inline-flex items-center gap-2 text-[13px] text-slate-800 hover:text-indigo-700">
           <Plus size={16} /> Tambah Promo Diskon
         </button>
       </SecHead>
@@ -182,22 +199,43 @@ function Promos() {
         {list.map((p) => (
           <div key={p.id} className="flex min-h-[72px] items-center gap-4 rounded-xl border border-slate-200 bg-white px-[18px] py-3">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-[14px] font-bold text-slate-500">%</span>
-            {/* judul & deskripsi satu blok rata kiri, sejajar */}
             <div className="min-w-0 flex-1 text-left">
               <p className="text-[13px] font-semibold leading-5 text-slate-800">{p.name}</p>
               <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{p.d}</p>
             </div>
-            <div className="flex h-[38px] items-center overflow-hidden rounded-lg border border-slate-300 bg-white">
-              <input value={p.v} onChange={(e) => setList(list.map((x) => (x.id === p.id ? { ...x, v: digits(e.target.value).slice(0, 3) } : x)))} inputMode="numeric" aria-label={`Persentase ${p.name}`} className="h-full w-[48px] px-2 text-center text-[11px] text-slate-900 outline-none" />
-              <span className="border-l border-slate-200 bg-slate-50 px-2.5 text-[11px] font-medium text-slate-700">%</span>
-            </div>
+            <span className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-[12px] font-bold text-slate-800">{p.v}%</span>
             <span className="rounded-md bg-emerald-100 px-3 py-1.5 text-[11px] font-semibold text-emerald-700">Aktif</span>
+            <button type="button" aria-label={`Ubah ${p.name}`} onClick={() => setForm({ id: p.id, name: p.name, v: p.v })} className="text-slate-500 hover:text-indigo-600">
+              <Pencil size={15} />
+            </button>
             <button type="button" aria-label={`Hapus ${p.name}`} onClick={() => setList(list.filter((x) => x.id !== p.id))} className="text-slate-500 hover:text-red-500">
               <Trash2 size={15} />
             </button>
           </div>
         ))}
       </div>
+
+      <Modal open={Boolean(form)} onClose={close} labelledBy="promo-title">
+        {form && (
+          <>
+            <h3 id="promo-title" className="text-[18px] font-bold text-slate-900">{form.id ? 'Ubah Promo Diskon' : 'Tambah Promo Diskon'}</h3>
+            <p className="mt-1 text-[12px] text-slate-500">Atur nama promo dan besar potongan harga (1% - 100%).</p>
+            <div className="mt-5 space-y-4">
+              <MField label="Nama Promo">
+                <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Contoh: Promo Member (10%)" className={mInput} autoFocus />
+              </MField>
+              <MField label="Besar Diskon (%)">
+                <input value={form.v} onChange={(e) => setForm({ ...form, v: digits(e.target.value).slice(0, 3) })} inputMode="numeric" placeholder="10" className={mInput} />
+              </MField>
+            </div>
+            <ModalActions onCancel={close}>
+              <button type="button" onClick={save} className={modalPrimary}>
+                {form.id ? 'Simpan Perubahan' : 'Tambah Promo'}
+              </button>
+            </ModalActions>
+          </>
+        )}
+      </Modal>
     </section>
   )
 }
