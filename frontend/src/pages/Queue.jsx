@@ -55,7 +55,7 @@ export default function Queue() {
   const [busyId, setBusyId] = useState(null)
   const [notice, setNotice] = useState('')
 
-  const groupUrl = import.meta.env.VITE_COURIER_GROUP_URL || ''
+  const groupUrl = import.meta.env.VITE_COURIER_GROUP_URL || 'https://chat.whatsapp.com/CEBJbW3mijx96zGKsyXeVO' || ''
 
   // ==========================================
   // DATA ANTREAN
@@ -135,7 +135,7 @@ const handleTugaskanKurir = async (order) => {
     return
   }
 
-  const groupUrl = import.meta.env.VITE_COURIER_GROUP_URL
+  const groupUrl = import.meta.env.VITE_COURIER_GROUP_URL || 'https://chat.whatsapp.com/CEBJbW3mijx96zGKsyXeVO'
 
   if (!groupUrl?.startsWith('https://chat.whatsapp.com/')) {
     setNotice('Link grup WhatsApp kurir belum dikonfigurasi.')
