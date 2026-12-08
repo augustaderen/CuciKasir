@@ -111,6 +111,16 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
     payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
     status: STATUS_FROM_API[o.status] || 'masuk',
     dispatch,
+    proof: (() => {
+      const cached = read(`ck_proof_${o.id}`, null)
+      if (cached?.photoReceipt) return cached
+      if (o.delivery_proof_path && !String(o.delivery_proof_path).startsWith('verified:')) {
+        const raw = String(o.delivery_proof_path)
+        const url = raw.startsWith('http://') || raw.startsWith('https://') ? raw : `/storage/${raw}`
+        return { photoReceipt: url, photoPayment: null }
+      }
+      return null
+    })(),
     eta: o.deadline_at || o.created_at,
   }
 }

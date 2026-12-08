@@ -79,11 +79,25 @@ export function AdminProvider({ children }) {
     return val
   }, [user])
 
-  const saveLogo = useCallback(async (logoData) => {
-    if (!DEMO && user) {
-      await http.put('/admin/settings', { logo_data: logoData || null })
+  const saveLogo = useCallback(async (fileOrUrl) => {
+    if (!fileOrUrl) {
+      if (!DEMO && user) await http.put('/admin/settings', { logo_data: null })
+      setShop(prev => ({ ...prev, logo: null }))
+      return null
     }
-    setShop(prev => ({ ...prev, logo: logoData || null }))
+    if (!DEMO && user && fileOrUrl instanceof File) {
+      const fd = new FormData()
+      fd.append('logo', fileOrUrl)
+      const { data } = await http.post('/admin/settings/logo', fd)
+      const url = data?.data?.logo_url || null
+      setShop(prev => ({ ...prev, logo: url }))
+      return url
+    }
+    if (!DEMO && user && typeof fileOrUrl === 'string') {
+      await http.put('/admin/settings', { logo_data: fileOrUrl })
+    }
+    setShop(prev => ({ ...prev, logo: typeof fileOrUrl === 'string' ? fileOrUrl : URL.createObjectURL(fileOrUrl) }))
+    return fileOrUrl
   }, [user])
 
   const saveUiConfig = useCallback(async (partial) => {

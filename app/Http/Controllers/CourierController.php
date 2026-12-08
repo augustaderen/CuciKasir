@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\OutletSetting;
 use App\Models\User;
+use App\Services\SupabaseStorageService;
 use App\Services\WhatsAppMapsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -260,18 +261,24 @@ class CourierController extends Controller
         }
 
         $file = $request->file('proof_image');
-        $mime = $file->getMimeType() ?: 'image/jpeg';
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
         $proofUrl = null;
         $storedPath = null;
 
         try {
-            $storedPath = $file->store('delivery-proofs', 'public');
-            $proofUrl = asset('storage/' . $storedPath);
+            if (SupabaseStorageService::isConfigured()) {
+                $objectPath = 'delivery-proofs/order-' . $order->id . '-' . time() . '.' . $ext;
+                $proofUrl = SupabaseStorageService::uploadImage($file, $objectPath);
+                $storedPath = $proofUrl;
+            } else {
+                $storedPath = $file->store('delivery-proofs', 'public');
+                $proofUrl = asset('storage/' . $storedPath);
+            }
         } catch (\Throwable $e) {
-            // Fallback untuk serverless read-only filesystem (Vercel)
-            $storedPath = 'verified:proof-' . $order->id . '-' . time() . '.' . ($file->getClientOriginalExtension() ?: 'jpg');
-            $raw = @file_get_contents($file->getRealPath());
-            $proofUrl = $raw ? ('data:' . $mime . ';base64,' . base64_encode($raw)) : null;
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengunggah foto bukti: ' . $e->getMessage(),
+            ], 500);
         }
 
         $order->delivery_proof_path = $storedPath;
@@ -307,6 +314,11 @@ class CourierController extends Controller
             return response()->json(['success' => false, 'message' => 'Bukti pengantaran belum tersedia.'], 404);
         }
 
+        $rawPath = (string) $order->delivery_proof_path;
+        $url = str_starts_with($rawPath, 'http://') || str_starts_with($rawPath, 'https://')
+            ? $rawPath
+            : asset('storage/' . $rawPath);
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -314,7 +326,7 @@ class CourierController extends Controller
                 'invoice_number' => $order->invoice_number,
                 'customer_name' => $order->customer_name,
                 'status' => $order->status,
-                'delivery_proof_url' => asset('storage/' . $order->delivery_proof_path),
+                'delivery_proof_url' => $url,
             ],
         ]);
     }

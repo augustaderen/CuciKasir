@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\Order;
 use App\Models\OutletSetting;
+use App\Services\SupabaseStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -173,6 +174,54 @@ class AdminController extends Controller
             'success' => true,
             'message' => 'Pengaturan outlet berhasil diperbarui',
             'data' => $settings,
+        ]);
+    }
+
+    /**
+     * Unggah file logo toko asli ke Supabase Storage (simpan URL gambar ke DB, bukan base64)
+     */
+    public function uploadLogo(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'logo' => 'required|file|mimes:png,jpg,jpeg,webp,svg|max:2048',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Logo harus berupa gambar PNG/JPG/WEBP/SVG maksimal 2MB.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $file = $request->file('logo');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+        $objectPath = 'logos/outlet-logo-' . time() . '.' . $ext;
+
+        try {
+            if (SupabaseStorageService::isConfigured()) {
+                $logoUrl = SupabaseStorageService::uploadImage($file, $objectPath);
+            } else {
+                $stored = $file->store('logos', 'public');
+                $logoUrl = asset('storage/' . $stored);
+            }
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal mengunggah logo: ' . $e->getMessage(),
+            ], 500);
+        }
+
+        $settings = OutletSetting::firstOrCreate([], ['outlet_name' => 'Cahaya Laundry']);
+        $settings->update(['logo_data' => $logoUrl]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Logo toko berhasil diunggah',
+            'data' => [
+                'logo_url' => $logoUrl,
+                'settings' => $settings,
+            ],
         ]);
     }
 

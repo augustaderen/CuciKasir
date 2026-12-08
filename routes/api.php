@@ -78,5 +78,6 @@ Route::middleware(['auth:api'])->group(function () {
 
         Route::get('settings', [AdminController::class, 'getSettings']);
         Route::put('settings', [AdminController::class, 'updateSettings']);
+        Route::post('settings/logo', [AdminController::class, 'uploadLogo']);
     });
 });
