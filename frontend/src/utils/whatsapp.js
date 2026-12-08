@@ -1,5 +1,19 @@
 import { rp, fmtDate, fmtLocal, normPhone } from './money.js'
 
+const WA_TPL_KEY = 'ck_wa_templates'
+
+function renderCustomTemplate(id, vars) {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const saved = JSON.parse(localStorage.getItem(WA_TPL_KEY) || 'null')
+    const tpl = saved?.[id]
+    if (!tpl || typeof tpl !== 'string') return null
+    return tpl.replace(/\{([a-z_]+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : `{${k}}`))
+  } catch {
+    return null
+  }
+}
+
 // ---------- Pesan ke pelanggan ----------
 // Kalimat status: berubah mengikuti status pesanan (poin: keterangan "pesanan sudah selesai").
 export function statusLine(o) {
@@ -12,6 +26,18 @@ export function statusLine(o) {
 export function buildWaMessage(o) {
   const lunas = o.payment.status === 'lunas'
   const selesai = o.status === 'siap' || o.status === 'selesai'
+  const custom = renderCustomTemplate(selesai ? 2 : 1, {
+    nama_pelanggan: o.customer?.name || '-',
+    no_nota: o.invoice || '-',
+    daftar_layanan: (o.items || []).map(i => `${i.name} ${i.qty} ${i.unit}`).join(', '),
+    total_bayar: rp(o.totals?.total || 0),
+    status_bayar: lunas ? 'LUNAS' : 'BELUM LUNAS',
+    estimasi_selesai: o.eta ? fmtDate(o.eta) : '-',
+    nama_toko: o.outlet?.name || 'Cahaya Laundry',
+    jenis_pengambilan: o.delivery === 'kurir' ? 'Antar Kurir' : 'Ambil di Outlet',
+    nama_kurir: o.dispatch?.courierName || 'Kurir',
+  })
+  if (custom) return custom
   return [`Halo ${o.customer.name}, terima kasih telah mencuci di ${o.outlet.name}.`, statusLine(o),
     `No. Nota: ${o.invoice}`, `Layanan: ${o.items.map(i => `${i.name} ${i.qty} ${i.unit}`).join(', ')}`,
     `Total: ${rp(o.totals.total)}`, `Pembayaran: ${lunas ? 'LUNAS' : 'BELUM LUNAS'}`,
@@ -37,6 +63,17 @@ export const COURIER_REMINDERS = [
 ]
 export function buildCourierMessage(o, courier) {
   const cod = codAmount(o)
+  const custom = renderCustomTemplate(4, {
+    nama_kurir: courier?.name || 'Kurir',
+    no_nota: o.invoice || '-',
+    nama_pelanggan: o.customer?.name || '-',
+    no_hp: fmtLocal(o.customer?.phone || ''),
+    alamat: o.address || '-',
+    link_maps: mapsLink(o),
+    status_bayar: cod > 0 ? 'COD (Belum Lunas)' : 'LUNAS',
+    nominal_cod: cod > 0 ? rp(cod) : '',
+  })
+  if (custom) return custom
   const reminders = [...COURIER_REMINDERS, ...(cod > 0 ? [`COD: tagih ${rp(cod)}, foto bukti pembayaran WAJIB, lalu setor ke outlet.`] : [])]
   return [
     `*PENGANTARAN CUCIAN*${courier ? ` — untuk ${courier.name}` : ''}`,
@@ -100,6 +137,17 @@ export function buildCourierGroupMessage(order) {
 
   const formatRupiah = value =>
     `Rp ${value.toLocaleString('id-ID')}`
+
+  const custom = renderCustomTemplate(3, {
+    no_nota: invoice,
+    nama_pelanggan: customer,
+    no_hp: phone,
+    alamat: address,
+    link_maps: maps,
+    status_bayar: isPaid ? 'LUNAS' : 'COD (Belum Lunas)',
+    nominal_cod: !isPaid ? formatRupiah(remaining) : '',
+  })
+  if (custom) return custom
 
   return [
     `🛵 *TUGAS PENGANTARAN — ${outletName.toUpperCase()}*`,

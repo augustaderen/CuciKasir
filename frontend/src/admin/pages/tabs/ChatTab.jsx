@@ -101,10 +101,20 @@ function Template({ t, text, setText, reset }) {
 }
 
 // Menyimpan teks semua template dalam satu state (id -> teks) + catatan kaki nota (receipt_footer) ke DB
+const WA_TPL_KEY = 'ck_wa_templates'
+
 export default function ChatTab() {
   const { user } = useAuth()
   const toast = useToast()
-  const [texts, setTexts] = useState(() => Object.fromEntries(DEFAULTS.map((d) => [d.id, d.text])))
+  const [texts, setTexts] = useState(() => {
+    const base = Object.fromEntries(DEFAULTS.map((d) => [d.id, d.text]))
+    try {
+      const saved = JSON.parse(localStorage.getItem(WA_TPL_KEY) || 'null')
+      return saved ? { ...base, ...saved } : base
+    } catch {
+      return base
+    }
+  })
   const [footer, setFooter] = useState('Klaim cucian maksimal 3 hari sejak nota diterbitkan dengan membawa struk fisik/digital ini.')
   const [saving, setSaving] = useState(false)
 
@@ -119,10 +129,11 @@ export default function ChatTab() {
     if (saving) return
     setSaving(true)
     try {
+      try { localStorage.setItem(WA_TPL_KEY, JSON.stringify(texts)) } catch { /* ignore */ }
       if (!DEMO && user) {
         await http.put('/admin/settings', { receipt_footer: footer.trim() })
       }
-      toast('Template chat & catatan kaki nota disimpan ke database')
+      toast('Template chat & catatan kaki nota disimpan & tersinkron ke Kasir')
     } catch {
       toast('Gagal menyimpan ke database')
     } finally {

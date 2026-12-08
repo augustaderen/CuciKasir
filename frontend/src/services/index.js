@@ -105,9 +105,14 @@ function mapOrderFromApi(o, fallbackOutlet = DEFAULT_OUTLET) {
     payment: { status: isPaid ? 'lunas' : 'belum', method: isPaid ? 'tunai' : 'nanti', paid: isPaid ? total : 0, change: 0 },
     status: STATUS_FROM_API[o.status] || 'masuk',
     dispatch,
-    proof: o.delivery_proof_path && !String(o.delivery_proof_path).startsWith('verified:')
-      ? { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null }
-      : null,
+    proof: (() => {
+      const cached = read(`ck_proof_${o.id}`, null)
+      if (cached?.photoReceipt) return cached
+      if (o.delivery_proof_path && !String(o.delivery_proof_path).startsWith('verified:')) {
+        return { photoReceipt: `/storage/${o.delivery_proof_path}`, photoPayment: null }
+      }
+      return null
+    })(),
     eta: o.deadline_at || o.created_at,
   }
 }
@@ -248,13 +253,17 @@ const api = {
     }
     if (patch.items) {
       await http.put(`/orders/${id}`, {
+        customer_name: patch.customer?.name?.trim() || undefined,
+        customer_phone: patch.customer?.phone ? normalizePhone(patch.customer.phone) : undefined,
         service_type: patch.speed?.id === 'reg' ? 'reguler' : 'express',
         delivery_type: patch.delivery === 'kurir' ? 'antar_jemput' : 'ambil_sendiri',
-        customer_address: patch.address || null,
-        delivery_notes: patch.note || null,
+        customer_address: patch.address ?? null,
+        latitude: patch.location?.lat ?? null,
+        longitude: patch.location?.lng ?? null,
+        delivery_notes: patch.note ?? null,
         items: patch.items.map(it => ({
-          product_id: Number(it.key),
-          quantity: Number(it.qty),
+          product_id: Number(it.key) || 1,
+          quantity: Number(it.qty) || 1,
           item_notes: it.type || null,
         })),
       })
@@ -278,10 +287,12 @@ const api = {
     const { data } = await http.post(`/deliveries/${orderId}/proof`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
-    return {
+    const result = {
       photoReceipt: data?.data?.delivery_proof_url || p.photoReceipt,
       photoPayment: p.photoPayment || null,
     }
+    try { write(`ck_proof_${orderId}`, result) } catch { /* ignore quota */ }
+    return result
   },
 }
 export const svc = DEMO ? demo : api

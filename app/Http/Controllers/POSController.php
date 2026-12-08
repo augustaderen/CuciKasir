@@ -339,9 +339,13 @@ class POSController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
+            'customer_name' => 'sometimes|required|string|max:100',
+            'customer_phone' => ['sometimes', 'required', 'string', 'regex:/^[0-9]{8,20}$/'],
             'service_type' => 'sometimes|in:reguler,express',
             'delivery_type' => 'sometimes|in:ambil_sendiri,antar_jemput',
             'customer_address' => 'nullable|string',
+            'latitude' => 'nullable|numeric',
+            'longitude' => 'nullable|numeric',
             'delivery_notes' => 'nullable|string',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
@@ -380,10 +384,14 @@ class POSController extends Controller
             $totalAmount = round($subtotal + $expressSurcharge + $deliveryFee, 2);
 
             $order->update([
+                'customer_name' => $request->filled('customer_name') ? trim($request->customer_name) : $order->customer_name,
+                'customer_phone' => $request->filled('customer_phone') ? preg_replace('/[^0-9]/', '', $request->customer_phone) : $order->customer_phone,
                 'service_type' => $serviceType,
                 'delivery_type' => $deliveryType,
-                'customer_address' => $request->input('customer_address', $order->customer_address),
-                'delivery_notes' => $request->input('delivery_notes', $order->delivery_notes),
+                'customer_address' => $request->has('customer_address') ? $request->input('customer_address') : $order->customer_address,
+                'latitude' => $request->has('latitude') ? $request->input('latitude') : $order->latitude,
+                'longitude' => $request->has('longitude') ? $request->input('longitude') : $order->longitude,
+                'delivery_notes' => $request->has('delivery_notes') ? $request->input('delivery_notes') : $order->delivery_notes,
                 'subtotal' => $subtotal,
                 'express_surcharge' => $expressSurcharge,
                 'delivery_fee' => $deliveryFee,

@@ -97,7 +97,11 @@ const Ctx = createContext({ user: null })
 export const useAuth = () => useContext(Ctx)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => read(sessionStorage, SESSION, null)?.user ?? null)
+  const [user, setUser] = useState(() => {
+    const s = read(sessionStorage, SESSION, null)
+    if (s?.token && !DEMO) setAuthToken(s.token)
+    return s?.user ?? null
+  })
 
   // Muat ulang halaman: pulihkan token (mode API) dan cek masih berlaku
   useEffect(() => {
