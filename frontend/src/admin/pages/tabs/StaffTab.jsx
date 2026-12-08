@@ -304,12 +304,21 @@ function Couriers() {
     }).catch(() => {})
   }, [user, outlets])
 
+  const toWa62 = (v) => {
+    const d = digits(v)
+    if (!d) return ''
+    if (d.startsWith('62')) return d
+    if (d.startsWith('0')) return '62' + d.slice(1)
+    return '62' + d
+  }
+
   const add = async () => {
-    if (!form.name.trim() || !form.wa || busy) return toast('Isi nama dan nomor WhatsApp kurir')
-    if (form.wa.length < 9) return toast('Nomor WhatsApp kurir minimal 9 angka')
+    const wa62 = toWa62(form.wa)
+    if (!form.name.trim() || !wa62 || busy) return toast('Isi nama dan nomor WhatsApp kurir')
+    if (wa62.length < 10) return toast('Nomor WhatsApp kurir minimal 9 angka setelah +62')
     if (DEMO || !user) {
       const code = `KUR-${rand4()}`
-      setList([...list, { id: Date.now(), name: form.name.trim(), base: form.base, wa: form.wa, code, zone: form.base }])
+      setList([...list, { id: Date.now(), name: form.name.trim(), base: form.base, wa: wa62, code, zone: form.base }])
       setForm({ ...form, name: '', wa: '' })
       return toast(`Kurir ditambahkan, kode ${code}`)
     }
@@ -317,9 +326,9 @@ function Couriers() {
     try {
       const slug = form.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '') || 'kurir'
       const email = `${slug}.${rand4()}@cahayalaundry.com`
-      const { data } = await http.post('/admin/users', { name: form.name.trim(), email, phone: form.wa, password: 'password123', role: 'kurir' })
+      const { data } = await http.post('/admin/users', { name: form.name.trim(), email, phone: wa62, password: 'password123', role: 'kurir' })
       const u = data?.data
-      setList((prev) => [...prev, { id: u.id, name: u.name, base: form.base, wa: u.phone || form.wa, code: `KUR-${String(u.id).padStart(4, '0')}`, zone: form.base }])
+      setList((prev) => [...prev, { id: u.id, name: u.name, base: form.base, wa: u.phone || wa62, code: `KUR-${String(u.id).padStart(4, '0')}`, zone: form.base }])
       setForm({ ...form, name: '', wa: '' })
       toast('Kurir disimpan ke database & tersinkron ke Kasir')
     } catch (e) {
@@ -363,8 +372,22 @@ function Couriers() {
         </p>
         <div className="mt-2.5 grid grid-cols-2 gap-2.5">
           <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama Lengkap Kurir..." className="h-[28px] rounded-lg border border-slate-300 bg-white px-3 text-[11.5px] outline-none placeholder:text-slate-400 focus:border-emerald-500" />
-          {/* hanya angka: digits() membuang huruf & simbol, termasuk yang di-paste */}
-          <input value={form.wa} onChange={(e) => setForm({ ...form, wa: digits(e.target.value).slice(0, 15) })} inputMode="numeric" placeholder="No WhatsApp Kurir (08xx)..." className="h-[28px] rounded-lg border border-slate-300 bg-white px-3 text-[11.5px] outline-none placeholder:text-slate-400 focus:border-emerald-500" />
+          {/* Format +62 sama seperti Transaksi Baru agar langsung mengarah ke WA kurir */}
+          <div className="flex h-[28px] overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-emerald-500">
+            <span className="grid place-items-center border-r border-slate-200 bg-slate-50 px-2 font-mono text-[11px] font-semibold text-slate-500">+62</span>
+            <input
+              value={form.wa}
+              onChange={(e) => {
+                let v = digits(e.target.value)
+                if (v.startsWith('62')) v = v.slice(2)
+                else if (v.startsWith('0')) v = v.slice(1)
+                setForm({ ...form, wa: v.slice(0, 13) })
+              }}
+              inputMode="numeric"
+              placeholder="812xxxx..."
+              className="h-full min-w-0 flex-1 bg-white px-2 text-[11.5px] outline-none placeholder:text-slate-400"
+            />
+          </div>
         </div>
         <div className="mt-2.5 flex gap-2.5">
           <div className="relative flex-1">
@@ -436,14 +459,15 @@ function Couriers() {
             { key: 'base', label: 'Home Base', type: 'select', options: outlets.map((o) => o.name) },
           ]}
           onSave={async (v) => {
+            const wa62 = toWa62(v.wa)
             if (!DEMO && user) {
               try {
-                await http.patch(`/admin/users/${v.id}`, { name: v.name.trim(), phone: v.wa })
+                await http.patch(`/admin/users/${v.id}`, { name: v.name.trim(), phone: wa62 })
               } catch {
                 return toast('Gagal memperbarui data kurir di database')
               }
             }
-            setList(list.map((x) => (x.id === v.id ? { ...x, name: v.name.trim(), wa: v.wa, base: v.base } : x)))
+            setList(list.map((x) => (x.id === v.id ? { ...x, name: v.name.trim(), wa: wa62, base: v.base } : x)))
             toast('Data kurir diperbarui')
           }}
           onClose={() => setEditing(null)}
