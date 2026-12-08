@@ -227,14 +227,7 @@ const handleTugaskanKurir = async (order) => {
           label: order.dispatch?.status === 'dikirim'
             ? 'Pantau Kurir'
             : 'Tugaskan Kurir',
-          run: () => {
-            if (order.dispatch?.status === 'dikirim') {
-              // Tidak mengarah ke root aplikasi.
-              navigate(deliveryPath)
-            } else {
-              handleTugaskanKurir(order)
-            }
-          }
+          run: () => navigate(deliveryPath)
         }
       }
 
