@@ -11,7 +11,7 @@ const DEFAULT_LOGO = import.meta.env.BASE_URL + 'logo.png'
 const EMPTY = {
   name: '', address: '', cs: '', nota: '', tgl: '', kasir: '', pelanggan: '', wa: '', serah: '',
   layanan: '', parfum: '', itemName: '', itemDesc: '', subtotal: '', express: '', kurir: '', diskon: '',
-  total: '', metode: '', paid: '', change: '', ready: '', note: '',
+  total: '', metode: '', paid: '', change: '', ready: '', note: '', lunas: false,
 }
 
 /** Data struk: kosong sampai admin login dan nama toko terisi; setelah itu terisi dari store. */
@@ -27,14 +27,15 @@ function useReceiptData() {
     const pad = (n) => String(n).padStart(2, '0')
     const fmt = (d) => d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     const main = outlets.find((o) => o.main) ?? outlets[0]
+    const outletLabel = main ? main.code.replace('OUTLET-', 'Outlet ') : ''
     const svc = kiloan[0]
-    const kg = 3
+    const kg = 1
     const total = svc ? svc.price * kg : 0
-    const paid = total ? Math.ceil(total / 50000) * 50000 : 0
+    const paid = total ? Math.ceil(total / 10000) * 10000 : 0
     return {
       logo,
       name: shop.name,
-      address: shop.address,
+      address: [outletLabel, shop.address].filter(Boolean).join(' • '),
       cs: main?.wa ?? '',
       nota: `INV-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-001`,
       tgl: fmt(now),
@@ -44,8 +45,8 @@ function useReceiptData() {
       serah: 'Ambil di Outlet',
       layanan: svc ? svc.name : '-',
       parfum: '-',
-      itemName: svc ? `${svc.name} x ${kg} kg` : '',
-      itemDesc: svc ? `${kg} kg x ${rupiah(svc.price)}` : '',
+      itemName: svc ? `${svc.name.split(' (')[0]} (Kiloan)` : '',
+      itemDesc: svc ? `${kg.toLocaleString('id-ID', { minimumFractionDigits: 2 })} kg × ${rupiah(svc.price)}` : '',
       subtotal: rupiah(total),
       express: rupiah(0),
       kurir: rupiah(0),
@@ -56,6 +57,7 @@ function useReceiptData() {
       change: rupiah(paid - total),
       ready: fmt(new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000)),
       note: '-',
+      lunas: true,
     }
   }, [filled, shop, outlets, kiloan, user])
 }
@@ -135,6 +137,11 @@ function PrintedReceipt({ open, onClose, d }) {
         </div>
         <p className="mt-4 text-[13px] text-slate-700">Catatan Khusus:</p>
         <p className="min-h-5 text-[13px] text-slate-700">{d.note}</p>
+        {d.lunas && (
+          <p className="mt-3 text-center">
+            <span className="inline-block rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-bold tracking-widest text-emerald-700">[ LUNAS ]</span>
+          </p>
+        )}
         <p className="mt-2 text-center text-[12px] text-slate-400">Powered by KasirCuci</p>
       </div>
       {/* tombol Cetak Nota menempel di bawah pop up */}
@@ -214,7 +221,12 @@ export default function Receipt() {
             <p className="mt-1 min-h-[13px] text-[11px] text-slate-400">{d.note}</p>
           </div>
 
-          <p className="mt-[18px] text-center text-[9.5px] text-slate-400">Powered by KasirCuci</p>
+          {d.lunas && (
+            <p className="mt-[14px] text-center">
+              <span className="inline-block rounded-md border border-emerald-200 bg-emerald-50 px-3 py-[3px] text-[10.5px] font-bold tracking-widest text-emerald-700">[ LUNAS ]</span>
+            </p>
+          )}
+          <p className="mt-[14px] text-center text-[9.5px] text-slate-400">Powered by KasirCuci</p>
         </div>
 
         <button
