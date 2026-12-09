@@ -2,7 +2,6 @@
 // Mode API (VITE_DEMO_MODE=false): memakai Laravel -> POST /auth/login (sudah ada) dan POST /auth/register (BELUM ada di backend).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { http, setAuthToken } from '../services/http'
-import { useSessionGuard } from '../utils/security'
 
 const DEMO = import.meta.env.VITE_DEMO_MODE !== 'false'
 const SESSION = 'ck_admin_session' // sessionStorage: hilang saat tab ditutup
@@ -118,16 +117,6 @@ export function AuthProvider({ children }) {
     http.get('/auth/me').catch(() => { setAuthToken(null); sessionStorage.removeItem(SESSION); setUser(null) })
   }, [])
 
-  const clearLocalSession = useCallback(() => {
-    setAuthToken(null)
-    sessionStorage.removeItem(SESSION)
-    setUser(null)
-    // Cegah tombol Back browser masuk kembali ke halaman admin setelah logout
-    window.history.replaceState(null, '', '/admin/masuk')
-  }, [])
-
-  useSessionGuard({ active: Boolean(user), sessionKey: SESSION, onExpire: clearLocalSession })
-
   const start = useCallback((r) => {
     if (r.token) setAuthToken(r.token)
     write(sessionStorage, SESSION, r)
@@ -141,7 +130,7 @@ export function AuthProvider({ children }) {
     register: async (d) => start(await svc.register(d)),
     sendResetCode: async (email) => svc.sendResetCode(email),
     resetPassword: async (d) => svc.resetPassword(d),
-    logout: async () => { await svc.logout(); clearLocalSession() },
-  }), [user, start, clearLocalSession])
+    logout: async () => { await svc.logout(); setAuthToken(null); sessionStorage.removeItem(SESSION); setUser(null) },
+  }), [user, start])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

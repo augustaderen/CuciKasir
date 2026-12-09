@@ -240,9 +240,7 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Berhasil logout dan sesi telah dihancurkan di server',
-        ])
-            ->withoutCookie('kasircuci_token')
-            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        ])->withoutCookie('kasircuci_token');
     }
 
     public function refresh()

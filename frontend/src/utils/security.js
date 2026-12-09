@@ -1,9 +1,8 @@
-// Utilitas keamanan sesi & pembatasan percobaan login (Rate Limiting + Session Security).
+// Utilitas pembatasan percobaan login (Rate Limiting).
 import { useCallback, useEffect, useState } from 'react'
 
 export const MAX_LOGIN_ATTEMPTS = 2
 export const LOCK_SECONDS = 10 // waktu lock
-export const IDLE_TIMEOUT_MS = 15 * 1000 // bbrp menit tanpa aktivitas -> otomatis logout
 
 const keyOf = (scope) => `ck_rate_limit_${scope}`
 
@@ -56,39 +55,4 @@ export function useLoginRateLimit(scope) {
   }, [scope])
 
   return { locked, secondsLeft, recordFailure, resetAttempts }
-}
-
-/**
- * Session Security guard:
- * 1. Idle timeout otomatis (logout jika tidak ada aktivitas selama 1 menit).
- * 2. Anti tombol Back (bfcache): jika halaman dipulihkan dari cache browser setelah logout,
- *    cek sessionStorage dan paksa kosongkan state bila sesi sudah dihapus.
- */
-export function useSessionGuard({ active, sessionKey, onExpire }) {
-  // 1. Idle timeout
-  useEffect(() => {
-    if (!active) return
-    let timer = setTimeout(onExpire, IDLE_TIMEOUT_MS)
-    const reset = () => {
-      clearTimeout(timer)
-      timer = setTimeout(onExpire, IDLE_TIMEOUT_MS)
-    }
-    const events = ['mousedown', 'keydown', 'touchstart', 'scroll']
-    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }))
-    return () => {
-      clearTimeout(timer)
-      events.forEach((ev) => window.removeEventListener(ev, reset))
-    }
-  }, [active, onExpire])
-
-  // 2. Anti tombol Back (bfcache / pageshow)
-  useEffect(() => {
-    const onPageShow = (e) => {
-      if (!active) return
-      const stillHasSession = Boolean(sessionStorage.getItem(sessionKey) || localStorage.getItem(sessionKey))
-      if (e.persisted && !stillHasSession) onExpire()
-    }
-    window.addEventListener('pageshow', onPageShow)
-    return () => window.removeEventListener('pageshow', onPageShow)
-  }, [active, sessionKey, onExpire])
 }
