@@ -7,9 +7,15 @@ import Pos from './pages/Pos'
 import History from './pages/History'
 import Queue from './pages/Queue'
 import Delivery from './pages/Delivery'
+import useIdleTimeout from './hooks/useIdleTimeout'
 
 export default function App() {
-  const { session, ready, catalog, catalogFailed, error, clearError, loginOpen, openLogin } = useApp()
+  const { session, ready, catalog, catalogFailed, error, clearError, loginOpen, openLogin, logout } = useApp()
+  
+  useIdleTimeout(() => {
+    logout()
+    openLogin()
+  }, 15 * 60 * 1000, Boolean(session))
 
   if (!ready) return null
 

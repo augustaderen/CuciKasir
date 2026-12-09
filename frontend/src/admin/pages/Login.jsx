@@ -6,6 +6,7 @@ import { useAuth } from '../auth.jsx'
 import { useToast } from '../components/ui.jsx'
 import { AuthShell, ErrorText, Field, PasswordInput, authButton, authInput } from '../components/AuthCard.jsx'
 import { MAX_LOGIN_ATTEMPTS, useLoginRateLimit } from '../../utils/security'
+import Captcha, { useCaptcha } from '../components/Captcha.jsx'
 
 function ResetPasswordPopup({ open, initialEmail, onClose, onSuccess }) {
   const { sendResetCode, resetPassword } = useAuth()
@@ -180,6 +181,7 @@ export default function Login() {
   const [id, setId] = useState('')
   const [pw, setPw] = useState('')
   const [resetOpen, setResetOpen] = useState(false)
+  const captcha = useCaptcha()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const { locked, secondsLeft, recordFailure, resetAttempts } = useLoginRateLimit('admin')
@@ -189,10 +191,12 @@ export default function Login() {
     e.preventDefault()
     if (locked) return
     if (!id.trim() || !pw) return setErr('Isi email/No. WhatsApp dan kata sandi.')
+    const msg = captcha.check()
+    if (msg) return setErr(msg)
     setBusy(true)
     setErr('')
     try {
-      await login(id, pw)
+      try { await login(id, pw) } catch (z) { captcha.reset(); throw z }
       resetAttempts()
       nav('/admin', { replace: true })
     } catch (x) {
@@ -225,6 +229,7 @@ export default function Login() {
           >
             <PasswordInput id="adm-pw" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="••••••••" />
           </Field>
+          <Captcha c={captcha} />
           <button type="submit" disabled={busy || locked} className={authButton + ' !mt-[18px] disabled:opacity-60 disabled:cursor-not-allowed'}>
             {locked ? `Diblokir sementara (${secondsLeft} dtk)` : busy ? 'Memproses...' : <>Masuk Sekarang <ArrowRight size={15} /></>}
           </button>
