@@ -2,6 +2,7 @@
 // Mode API (VITE_DEMO_MODE=false): memakai Laravel -> POST /auth/login (sudah ada) dan POST /auth/register (BELUM ada di backend).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { http, setAuthToken } from '../services/http'
+import { useSessionGuard } from '../utils/security'
 
 const DEMO = import.meta.env.VITE_DEMO_MODE !== 'false'
 const SESSION = 'ck_admin_session' // sessionStorage: hilang saat tab ditutup
@@ -57,10 +58,16 @@ const demo = {
 // ---------- API Laravel ----------
 const apiError = (e) => {
   const r = e.response
-  if (!r) return new Error('Tidak dapat terhubung ke server. Coba lagi nanti.')
-  if (r.status === 401) return new Error('Email atau kata sandi salah.')
-  if (r.status === 422) return new Error(Object.values(r.data?.errors ?? {})[0]?.[0] ?? r.data?.message ?? 'Data belum valid.')
-  return new Error(r.data?.message ?? 'Terjadi kesalahan pada server.')
+  const mk = (msg) => {
+    const err = new Error(msg)
+    err.status = r?.status
+    return err
+  }
+  if (!r) return mk('Tidak dapat terhubung ke server. Coba lagi nanti.')
+  if (r.status === 429) return mk('Terlalu banyak percobaan login. Tunggu 1 menit lalu coba lagi.')
+  if (r.status === 401) return mk('Email atau kata sandi salah.')
+  if (r.status === 422) return mk(Object.values(r.data?.errors ?? {})[0]?.[0] ?? r.data?.message ?? 'Data belum valid.')
+  return mk(r.data?.message ?? 'Terjadi kesalahan pada server.')
 }
 const fromApi = (d) => {
   if (d.user?.role !== 'admin') throw new Error('Akun ini bukan akun admin.')
@@ -111,6 +118,16 @@ export function AuthProvider({ children }) {
     http.get('/auth/me').catch(() => { setAuthToken(null); sessionStorage.removeItem(SESSION); setUser(null) })
   }, [])
 
+  const clearLocalSession = useCallback(() => {
+    setAuthToken(null)
+    sessionStorage.removeItem(SESSION)
+    setUser(null)
+    // Cegah tombol Back browser masuk kembali ke halaman admin setelah logout
+    window.history.replaceState(null, '', '/admin/masuk')
+  }, [])
+
+  useSessionGuard({ active: Boolean(user), sessionKey: SESSION, onExpire: clearLocalSession })
+
   const start = useCallback((r) => {
     if (r.token) setAuthToken(r.token)
     write(sessionStorage, SESSION, r)
@@ -124,7 +141,7 @@ export function AuthProvider({ children }) {
     register: async (d) => start(await svc.register(d)),
     sendResetCode: async (email) => svc.sendResetCode(email),
     resetPassword: async (d) => svc.resetPassword(d),
-    logout: async () => { await svc.logout(); setAuthToken(null); sessionStorage.removeItem(SESSION); setUser(null) },
-  }), [user, start])
+    logout: async () => { await svc.logout(); clearLocalSession() },
+  }), [user, start, clearLocalSession])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

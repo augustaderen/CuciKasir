@@ -7,13 +7,13 @@ use App\Http\Controllers\QueueController;
 use App\Http\Controllers\CourierController;
 use App\Http\Controllers\AdminController;
 
-// Public Auth Endpoints
+// Public Auth Endpoints (dilindungi Rate Limiting: maks 5 percobaan per 1 menit)
 Route::prefix('auth')->group(function () {
-    Route::post('login', [AuthController::class, 'login']);
-    Route::post('cashier-login', [AuthController::class, 'cashierLogin']);
-    Route::post('register', [AuthController::class, 'register']);
-    Route::post('forgot-password', [AuthController::class, 'sendResetCode']);
-    Route::post('reset-password', [AuthController::class, 'resetPassword']);
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+    Route::post('cashier-login', [AuthController::class, 'cashierLogin'])->middleware('throttle:5,1');
+    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:5,1');
+    Route::post('forgot-password', [AuthController::class, 'sendResetCode'])->middleware('throttle:5,1');
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 });
 
 // Protected Endpoints with JWT Authentication (2-Role: Admin & Kasir)

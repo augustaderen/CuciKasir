@@ -234,12 +234,13 @@ class AuthController extends Controller
 
     public function logout()
     {
-        auth('api')->logout();
+        // Invalidate token JWT secara paksa agar tidak bisa dipakai ulang setelah logout
+        auth('api')->logout(true);
 
         return response()->json([
             'success' => true,
-            'message' => 'Berhasil logout',
-        ]);
+            'message' => 'Berhasil logout dan sesi dikunci.',
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     public function refresh()
