@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export const MAX_LOGIN_ATTEMPTS = 5
 export const LOCK_SECONDS = 60 // 1 menit
-export const IDLE_TIMEOUT_MS = 30 * 60 * 1000 // 30 menit tanpa aktivitas -> otomatis logout
+export const IDLE_TIMEOUT_MS = 60 * 1000 // 1 menit tanpa aktivitas -> otomatis logout
 
 const keyOf = (scope) => `ck_rate_limit_${scope}`
 
@@ -60,7 +60,7 @@ export function useLoginRateLimit(scope) {
 
 /**
  * Session Security guard:
- * 1. Idle timeout otomatis (logout jika tidak ada aktivitas selama 30 menit).
+ * 1. Idle timeout otomatis (logout jika tidak ada aktivitas selama 1 menit).
  * 2. Anti tombol Back (bfcache): jika halaman dipulihkan dari cache browser setelah logout,
  *    cek sessionStorage dan paksa kosongkan state bila sesi sudah dihapus.
  */

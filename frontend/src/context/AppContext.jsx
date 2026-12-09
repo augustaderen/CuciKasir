@@ -114,7 +114,7 @@ export function AppProvider({ children }) {
     try { window.history.replaceState(null, '', '/kasir') } catch { /* abaikan */ }
   }, [])
 
-  // Kunci sesi kasir otomatis saat idle 30 menit atau tombol Back setelah logout
+  // Kunci sesi kasir otomatis saat idle 1 menit atau tombol Back setelah logout
   useSessionGuard({
     active: Boolean(session),
     sessionKey: DEMO ? 'ck_session' : 'ck_kasir_api_session',
