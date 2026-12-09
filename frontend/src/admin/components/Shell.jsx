@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import { LayoutDashboard, LogIn, LogOut, Soup, UserPlus } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
+import useIdleTimeout from '../../hooks/useIdleTimeout'
 
 const navCls = ({ isActive }) =>
-  `inline-flex h-[36px] flex-1 items-center justify-center gap-[7px] rounded-xl px-[10px] text-[13px] font-semibold transition sm:px-[14px] sm:text-[14px] lg:flex-none ${
-    isActive ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+  `inline-flex h-[36px] flex-1 items-center justify-center gap-[7px] rounded-xl px-[10px] text-[13px] font-semibold transition sm:px-[14px] sm:text-[14px] lg:flex-none ${isActive ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
   }`
 
 const initials = (n) => n.split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -66,7 +66,13 @@ function Profile() {
 }
 
 export default function Shell() {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
+  const nav = useNavigate()
+
+  useIdleTimeout(async () => {
+    await logout()
+    nav('/admin/masuk', { replace: true })
+  }, 15 * 60 * 1000, Boolean(user))
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b-[3px] border-slate-200/80 bg-white">

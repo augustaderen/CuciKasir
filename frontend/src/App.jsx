@@ -7,15 +7,9 @@ import Pos from './pages/Pos'
 import History from './pages/History'
 import Queue from './pages/Queue'
 import Delivery from './pages/Delivery'
-import useIdleTimeout from './hooks/useIdleTimeout'
 
 export default function App() {
-  const { session, ready, catalog, catalogFailed, error, clearError, loginOpen, openLogin, logout } = useApp()
-  
-  useIdleTimeout(() => {
-    logout()
-    openLogin()
-  }, 15 * 60 * 1000, Boolean(session))
+  const { session, ready, catalog, catalogFailed, error, clearError, loginOpen, openLogin } = useApp()
 
   if (!ready) return null
 
@@ -27,7 +21,7 @@ export default function App() {
       {!session && loginOpen && <LoginModal />}
 
       <main className="w-full flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-24">
-        
+
         {!session && (
           <div className="mb-3 flex items-center gap-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
             <Eye size={16} className="shrink-0" />
