@@ -12,7 +12,7 @@ export default function LoginModal() {
 
   const submit = async e => {
     e.preventDefault()
-    if (locked) return setErr(`Terlalu banyak percobaan login gagal. Coba lagi dalam ${secondsLeft} detik.`)
+    if (locked) return
     if (!/^[A-Za-z]{3}-\d{4}$/.test(code.trim())) return setErr('Format kode: KSR-0000')
     setBusy(true); setErr('')
     try {
@@ -21,7 +21,7 @@ export default function LoginModal() {
     } catch (x) {
       const res = recordFailure(x.response?.status === 429)
       if (res.locked) {
-        setErr(`Terlalu banyak percobaan login gagal (${MAX_LOGIN_ATTEMPTS}x). Tombol masuk diblokir sementara selama 1 menit.`)
+        setErr('') // Peringatan otomatis tampil dari state `locked` dan hilang saat 60 detik selesai
       } else {
         setErr(`${x.response?.data?.message || x.message} (Percobaan ${res.attempts}/${MAX_LOGIN_ATTEMPTS})`)
       }

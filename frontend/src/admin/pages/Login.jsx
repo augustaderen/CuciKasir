@@ -187,7 +187,7 @@ export default function Login() {
 
   const submit = async (e) => {
     e.preventDefault()
-    if (locked) return setErr(`Terlalu banyak percobaan login gagal. Coba lagi dalam ${secondsLeft} detik.`)
+    if (locked) return
     if (!id.trim() || !pw) return setErr('Isi email/No. WhatsApp dan kata sandi.')
     setBusy(true)
     setErr('')
@@ -198,7 +198,7 @@ export default function Login() {
     } catch (x) {
       const res = recordFailure(x.status === 429)
       if (res.locked) {
-        setErr(`Terlalu banyak percobaan login gagal (${MAX_LOGIN_ATTEMPTS}x). Tombol masuk diblokir sementara selama 1 menit.`)
+        setErr('') // Peringatan otomatis tampil dari state `locked` dan hilang saat 60 detik selesai
       } else {
         setErr(`${x.message} (Percobaan ${res.attempts}/${MAX_LOGIN_ATTEMPTS})`)
       }
