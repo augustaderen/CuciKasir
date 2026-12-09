@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { useToast } from '../components/ui.jsx'
 import { AuthShell, Field, PhoneInput, PasswordInput, ErrorText, authInput, authButton } from '../components/AuthCard.jsx'
+import Captcha, { useCaptcha } from '../components/Captcha.jsx'
 
 export default function Register() {
   const { user, register } = useAuth()
@@ -12,6 +13,7 @@ export default function Register() {
   const [f, setF] = useState({ name: '', outlet: '', phone: '', email: '', pw: '', pw2: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const captcha = useCaptcha()
   if (user) return <Navigate to="/admin" replace />
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
@@ -22,10 +24,12 @@ export default function Register() {
     if (f.phone.replace(/\D/g, '').length < 9) return setErr('Nomor WhatsApp minimal 9 angka.')
     if (f.pw.length < 8) return setErr('Kata sandi minimal 8 karakter.')
     if (f.pw !== f.pw2) return setErr('Konfirmasi sandi tidak sama.')
+    const msg = captcha.check()
+    if (msg) return setErr(msg)
     setBusy(true)
     setErr('')
     try {
-      await register({ name: f.name, outlet: f.outlet, phone: f.phone, email: f.email, password: f.pw })
+      try { await register({ name: f.name, outlet: f.outlet, phone: f.phone, email: f.email, password: f.pw }) } catch (z) { captcha.reset(); throw z }
       toast('Akun berhasil dibuat')
       nav('/admin', { replace: true })
     } catch (x) {
@@ -60,6 +64,7 @@ export default function Register() {
             <PasswordInput id="r-pw2" value={f.pw2} onChange={set('pw2')} placeholder="Ulangi kata sandi" />
           </Field>
         </div>
+        <Captcha c={captcha} />
         <button type="submit" disabled={busy} className={authButton + ' !mt-[18px]'}>
           {busy ? 'Memproses...' : 'Buat Akun & Masuk Dashboard'}
         </button>

@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { useToast } from '../components/ui.jsx'
 import { AuthShell, ErrorText, Field, PasswordInput, authButton, authInput } from '../components/AuthCard.jsx'
+import Captcha, { useCaptcha } from '../components/Captcha.jsx'
 
 function ResetPasswordPopup({ open, initialEmail, onClose, onSuccess }) {
   const { sendResetCode, resetPassword } = useAuth()
@@ -179,6 +180,7 @@ export default function Login() {
   const [id, setId] = useState('')
   const [pw, setPw] = useState('')
   const [resetOpen, setResetOpen] = useState(false)
+  const captcha = useCaptcha()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   if (user) return <Navigate to="/admin" replace />
@@ -186,10 +188,12 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault()
     if (!id.trim() || !pw) return setErr('Isi email/No. WhatsApp dan kata sandi.')
+    const msg = captcha.check()
+    if (msg) return setErr(msg)
     setBusy(true)
     setErr('')
     try {
-      await login(id, pw)
+      try { await login(id, pw) } catch (z) { captcha.reset(); throw z }
       nav('/admin', { replace: true })
     } catch (x) {
       setErr(x.message)
@@ -216,6 +220,7 @@ export default function Login() {
           >
             <PasswordInput id="adm-pw" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="••••••••" />
           </Field>
+          <Captcha c={captcha} />
           <button type="submit" disabled={busy} className={authButton + ' !mt-[18px]'}>
             {busy ? 'Memproses...' : <>Masuk Sekarang <ArrowRight size={15} /></>}
           </button>
