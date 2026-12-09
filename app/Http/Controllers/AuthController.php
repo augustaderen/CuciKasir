@@ -234,12 +234,13 @@ class AuthController extends Controller
 
     public function logout()
     {
-        auth('api')->logout();
+        // Parameter true = paksa token masuk blacklist permanen di server
+        auth('api')->logout(true);
 
         return response()->json([
             'success' => true,
-            'message' => 'Berhasil logout',
-        ]);
+            'message' => 'Berhasil logout dan sesi telah dihancurkan di server',
+        ])->withoutCookie('kasircuci_token');
     }
 
     public function refresh()
@@ -247,7 +248,7 @@ class AuthController extends Controller
         return $this->respondWithToken(auth('api')->refresh());
     }
 
-    protected function respondWithToken($token)
+        protected function respondWithToken($token)
     {
         $user = auth('api')->user();
 
@@ -264,6 +265,14 @@ class AuthController extends Controller
                 'role' => $user->role,
                 'cashier_code' => $user->cashier_code,
             ],
-        ]);
+        ])->cookie(
+            'kasircuci_token',
+            $token,
+            15,
+            '/',
+            null,
+            app()->environment('production'),
+            true
+        );
     }
 }
