@@ -8,7 +8,8 @@ import {
   useCallback,
 } from 'react'
 
-import { svc } from '../services'
+import { svc, DEMO } from '../services'
+import { useSessionGuard } from '../utils/security'
 
 // ==========================================
 // CONTEXT
@@ -105,12 +106,20 @@ export function AppProvider({ children }) {
     setLoginOpen(false)
   }
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     await svc.logout()
 
     setSession(null)
     setOrders([])
-  }
+    try { window.history.replaceState(null, '', '/kasir') } catch { /* abaikan */ }
+  }, [])
+
+  // Kunci sesi kasir otomatis saat idle 1 menit atau tombol Back setelah logout
+  useSessionGuard({
+    active: Boolean(session),
+    sessionKey: DEMO ? 'ck_session' : 'ck_kasir_api_session',
+    onExpire: logout,
+  })
 
   // ==========================================
   // CREATE ORDER

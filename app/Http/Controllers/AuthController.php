@@ -234,13 +234,15 @@ class AuthController extends Controller
 
     public function logout()
     {
-        // Parameter true = paksa token masuk blacklist permanen di server
+        // Parameter true = paksa token JWT masuk blacklist permanen di server
         auth('api')->logout(true);
 
         return response()->json([
             'success' => true,
             'message' => 'Berhasil logout dan sesi telah dihancurkan di server',
-        ])->withoutCookie('kasircuci_token');
+        ])
+            ->withoutCookie('kasircuci_token')
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     public function refresh()

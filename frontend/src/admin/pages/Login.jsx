@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth.jsx'
 import { useToast } from '../components/ui.jsx'
 import { AuthShell, ErrorText, Field, PasswordInput, authButton, authInput } from '../components/AuthCard.jsx'
+import { MAX_LOGIN_ATTEMPTS, useLoginRateLimit } from '../../utils/security'
 import Captcha, { useCaptcha } from '../components/Captcha.jsx'
 
 function ResetPasswordPopup({ open, initialEmail, onClose, onSuccess }) {
@@ -183,10 +184,12 @@ export default function Login() {
   const captcha = useCaptcha()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const { locked, secondsLeft, recordFailure, resetAttempts } = useLoginRateLimit('admin')
   if (user) return <Navigate to="/admin" replace />
 
   const submit = async (e) => {
     e.preventDefault()
+    if (locked) return
     if (!id.trim() || !pw) return setErr('Isi email/No. WhatsApp dan kata sandi.')
     const msg = captcha.check()
     if (msg) return setErr(msg)
@@ -194,9 +197,15 @@ export default function Login() {
     setErr('')
     try {
       try { await login(id, pw) } catch (z) { captcha.reset(); throw z }
+      resetAttempts()
       nav('/admin', { replace: true })
     } catch (x) {
-      setErr(x.message)
+      const res = recordFailure(x.status === 429)
+      if (res.locked) {
+        setErr('') // Peringatan otomatis tampil dari state `locked` dan hilang saat 60 detik selesai
+      } else {
+        setErr(`${x.message} (Percobaan ${res.attempts}/${MAX_LOGIN_ATTEMPTS})`)
+      }
     } finally {
       setBusy(false)
     }
@@ -221,10 +230,10 @@ export default function Login() {
             <PasswordInput id="adm-pw" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="••••••••" />
           </Field>
           <Captcha c={captcha} />
-          <button type="submit" disabled={busy} className={authButton + ' !mt-[18px]'}>
-            {busy ? 'Memproses...' : <>Masuk Sekarang <ArrowRight size={15} /></>}
+          <button type="submit" disabled={busy || locked} className={authButton + ' !mt-[18px] disabled:opacity-60 disabled:cursor-not-allowed'}>
+            {locked ? `Diblokir sementara (${secondsLeft} dtk)` : busy ? 'Memproses...' : <>Masuk Sekarang <ArrowRight size={15} /></>}
           </button>
-          <ErrorText>{err}</ErrorText>
+          <ErrorText>{locked ? `Terlalu banyak percobaan login gagal (${MAX_LOGIN_ATTEMPTS}x). Coba lagi dalam ${secondsLeft} detik.` : err}</ErrorText>
         </form>
         <p className="mt-[22px] text-center text-[13px] text-slate-600">
           Belum punya akun?{' '}
