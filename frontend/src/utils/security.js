@@ -1,9 +1,9 @@
 // Utilitas keamanan sesi & pembatasan percobaan login (Rate Limiting + Session Security).
 import { useCallback, useEffect, useState } from 'react'
 
-export const MAX_LOGIN_ATTEMPTS = 1
-export const LOCK_SECONDS = 60 // 1 menit
-export const IDLE_TIMEOUT_MS = 15 * 1000 // 1 menit tanpa aktivitas -> otomatis logout
+export const MAX_LOGIN_ATTEMPTS = 2
+export const LOCK_SECONDS = 10 // waktu lock
+export const IDLE_TIMEOUT_MS = 15 * 1000 // bbrp menit tanpa aktivitas -> otomatis logout
 
 const keyOf = (scope) => `ck_rate_limit_${scope}`
 
