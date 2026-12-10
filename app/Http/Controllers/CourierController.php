@@ -9,6 +9,7 @@ use App\Services\SupabaseStorageService;
 use App\Services\WhatsAppMapsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 class CourierController extends Controller
 {
@@ -240,94 +241,214 @@ class CourierController extends Controller
      * Upload foto bukti serah terima pengantaran (Poin 17)
      * Mendukung penyimpanan lokal (public disk) sekaligus fallback aman pada filesystem read-only (Vercel)
      */
-    public function uploadProof(Request $request, $id)
-    {
-        $order = Order::find($id);
+    
+public function uploadProof(Request $request, $id)
+{
+    $order = Order::find($id);
 
-        if (!$order) {
-            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
-        }
+    if (!$order) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Pesanan tidak ditemukan.',
+        ], 404);
+    }
 
-        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
-            'proof_image' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
-        ]);
+    // FILE UPLOAD SECURITY - SKD
+    $imageRules = [
+        'bail',
+        'file',
+        'image',
+        'mimes:jpg,jpeg,png',
+        'mimetypes:image/jpeg,image/png',
+        'max:5120',
 
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'File bukti harus berupa gambar (JPG/PNG/WEBP) maksimal 5MB.',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
+        function ($attribute, $value, $fail) {
+            $extension = strtolower(
+                $value->getClientOriginalExtension()
+            );
 
-        $file = $request->file('proof_image');
-        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        $proofUrl = null;
-        $storedPath = null;
+            $allowed = match ($value->getMimeType()) {
+                'image/jpeg' => ['jpg', 'jpeg'],
+                'image/png' => ['png'],
+                default => [],
+            };
 
-        try {
-            if (SupabaseStorageService::isConfigured()) {
-                $objectPath = 'delivery-proofs/order-' . $order->id . '-' . time() . '.' . $ext;
-                $proofUrl = SupabaseStorageService::uploadImage($file, $objectPath);
-                $storedPath = $proofUrl;
-            } else {
-                $storedPath = $file->store('delivery-proofs', 'public');
-                $proofUrl = asset('storage/' . $storedPath);
+            if (!in_array($extension, $allowed, true)) {
+                $fail('Ekstensi tidak sesuai dengan format gambar.');
             }
-        } catch (\Throwable $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal mengunggah foto bukti: ' . $e->getMessage(),
-            ], 500);
+
+            if ($value->getSize() === 0) {
+                $fail('File foto tidak boleh kosong.');
+            }
+        },
+    ];
+
+    $validator = \Illuminate\Support\Facades\Validator::make(
+        $request->all(),
+        [
+            'proof_image' => array_merge(
+                ['required'],
+                $imageRules
+            ),
+
+            'payment_image' => array_merge(
+                [
+                    $order->payment_status !== 'lunas'
+                        ? 'required'
+                        : 'nullable'
+                ],
+                $imageRules
+            ),
+        ]
+    );
+
+    if ($validator->fails()) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Foto bukti harus JPG atau PNG maksimal 5 MB.',
+            'errors' => $validator->errors(),
+        ], 422);
+    }
+
+    try {
+        // Simpan foto penerima
+        $receiptPath = $this->storeSecureProof(
+            $request->file('proof_image')
+        );
+
+        // Simpan foto pembayaran
+        $paymentPath = $order->payment_proof_path;
+
+        if ($request->hasFile('payment_image')) {
+            $paymentPath = $this->storeSecureProof(
+                $request->file('payment_image')
+            );
         }
 
-        $order->delivery_proof_path = $storedPath;
+        // Simpan lokasi kedua foto ke database
+        $order->delivery_proof_path = $receiptPath;
+        $order->payment_proof_path = $paymentPath;
         $order->status = 'diambil';
         $order->payment_status = 'lunas';
         $order->wa_picked_sent_at = Carbon::now();
+
         $order->save();
 
         return response()->json([
             'success' => true,
-            'message' => 'Bukti pengantaran berhasil diunggah dan pesanan selesai.',
+            'message' => 'Bukti pengantaran berhasil diunggah.',
+
             'data' => [
                 'order_id' => $order->id,
                 'invoice_number' => $order->invoice_number,
                 'status' => $order->status,
-                'delivery_proof_url' => $proofUrl,
+                'delivery_proof_url' => $this->proofUrl($receiptPath),
+                'payment_proof_url' => $this->proofUrl($paymentPath),
             ],
         ]);
+
+    } catch (\Throwable $e) {
+        report($e);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Gagal mengunggah foto bukti. Silakan coba lagi.',
+        ], 500);
     }
+}
+
+
+private function storeSecureProof(
+    \Illuminate\Http\UploadedFile $file
+): string
+{
+    // Ekstensi berdasarkan MIME type server
+    $ext = match ($file->getMimeType()) {
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        default => throw new \RuntimeException(
+            'Format file tidak diizinkan.'
+        ),
+    };
+
+    // Nama file acak menggunakan UUID
+    $fileName = Str::uuid()->toString() . '.' . $ext;
+
+    if (SupabaseStorageService::isConfigured()) {
+        return SupabaseStorageService::uploadImage(
+            $file,
+            'delivery-proofs/' . $fileName,
+            false
+        );
+    }
+
+    $path = $file->storeAs(
+        'delivery-proofs',
+        $fileName,
+        'public'
+    );
+
+    if (!$path) {
+        throw new \RuntimeException(
+            'Penyimpanan foto gagal.'
+        );
+    }
+
+    return $path;
+}
+
+private function proofUrl(?string $path): ?string
+{
+    if (!$path) {
+        return null;
+    }
+
+    return str_starts_with($path, 'http://') ||
+           str_starts_with($path, 'https://')
+        ? $path
+        : asset('storage/' . $path);
+}
+
 
     /**
      * Ambil detail & URL foto bukti pengantaran untuk pop-up Lihat Bukti (Poin 18)
      */
-    public function getProof($id)
-    {
-        $order = Order::find($id);
+    
+public function getProof($id)
+{
+    $order = Order::find($id);
 
-        if (!$order) {
-            return response()->json(['success' => false, 'message' => 'Pesanan tidak ditemukan.'], 404);
-        }
-
-        if (!$order->delivery_proof_path) {
-            return response()->json(['success' => false, 'message' => 'Bukti pengantaran belum tersedia.'], 404);
-        }
-
-        $rawPath = (string) $order->delivery_proof_path;
-        $url = str_starts_with($rawPath, 'http://') || str_starts_with($rawPath, 'https://')
-            ? $rawPath
-            : asset('storage/' . $rawPath);
-
+    if (!$order) {
         return response()->json([
-            'success' => true,
-            'data' => [
-                'order_id' => $order->id,
-                'invoice_number' => $order->invoice_number,
-                'customer_name' => $order->customer_name,
-                'status' => $order->status,
-                'delivery_proof_url' => $url,
-            ],
-        ]);
+            'success' => false,
+            'message' => 'Pesanan tidak ditemukan.',
+        ], 404);
     }
+
+    if (!$order->delivery_proof_path) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Bukti pengantaran belum tersedia.',
+        ], 404);
+    }
+
+    return response()->json([
+        'success' => true,
+        'data' => [
+            'order_id' => $order->id,
+            'invoice_number' => $order->invoice_number,
+            'customer_name' => $order->customer_name,
+            'status' => $order->status,
+
+            'delivery_proof_url' => $this->proofUrl(
+                $order->delivery_proof_path
+            ),
+
+            'payment_proof_url' => $this->proofUrl(
+                $order->payment_proof_path
+            ),
+        ],
+    ]);
+}
+
 }

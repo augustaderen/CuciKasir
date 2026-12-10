@@ -1,19 +1,45 @@
 import { useRef, useState } from 'react'
 import { UploadCloud, RefreshCw, Trash2 } from 'lucide-react'
 import { validateImage, compressImage } from '../utils/image'
+import { validateProofImage } from '../utils/proof'
 
 // Satu kotak unggah foto. value = data URL foto (atau null). onChange(dataUrl | null).
 export default function PhotoSlot({ step, tag, required, hint, icon: Icon = UploadCloud, value, onChange }) {
   const input = useRef(), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const pick = async e => {
-    const file = e.target.files?.[0]
-    e.target.value = ''                       // supaya file yang sama bisa dipilih lagi
-    if (!file) return
+  const file = e.target.files?.[0]
+  e.target.value = ''
+
+  if (!file) return
+
+  setErr('')
+  setBusy(true)
+
+  try {
+    // FILE UPLOAD SECURITY - SKD
+    // Validasi file sebelum diproses
+    validateProofImage(file)
+
+    // Validasi tambahan bawaan aplikasi
     const bad = validateImage(file)
-    if (bad) return setErr(bad)
-    setErr(''); setBusy(true)
-    try { onChange(await compressImage(file)) } catch (x) { setErr(x.message) } finally { setBusy(false) }
+
+    if (bad) {
+      throw new Error(bad)
+    }
+
+    // Kompres gambar setelah lolos validasi
+    const image = await compressImage(file)
+
+    onChange(image)
+
+  } catch (error) {
+    onChange(null)
+    setErr(error.message || 'File foto tidak valid.')
+
+  } finally {
+    setBusy(false)
   }
+}
   return <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
     <div className="mb-2 flex items-center justify-between">
       <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600">{step}. {tag}</span>
@@ -32,7 +58,10 @@ export default function PhotoSlot({ step, tag, required, hint, icon: Icon = Uplo
           <b className="text-xs text-slate-700">{busy ? 'Memproses foto…' : 'Klik untuk upload foto'}</b>
           <span className="text-[10px] text-slate-400">{hint}</span>
         </span></button>}
-    <input ref={input} type="file" accept="image/jpeg,image/png" className="hidden" onChange={pick}/>
-    {err && <div className="err">{err}</div>}
+    <input ref={input} type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" className="hidden" disabled={busy} onChange={pick} />
+    {err && ( <div role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700" >
+      <b>Upload ditolak!</b>
+      <p className="mt-1">{err}</p></div>
+    )}
   </div>
 }

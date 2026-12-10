@@ -1,11 +1,14 @@
+import { validateProofImage } from './proof'
+
 export const MAX_MB = 5
 
-// Kembalikan teks error, atau '' bila foto valid (hanya JPG/PNG, maks. 5 MB).
 export function validateImage(file) {
-  if (!file) return 'Pilih file foto.'
-  if (!['image/jpeg', 'image/png'].includes(file.type)) return 'Format harus JPG atau PNG.'
-  if (file.size > MAX_MB * 1024 * 1024) return `Ukuran maksimal ${MAX_MB} MB.`
-  return ''
+  try {
+    validateProofImage(file)
+    return ''
+  } catch (error) {
+    return error.message
+  }
 }
 
 // Perkecil foto (sisi terpanjang maks. 1280px, JPEG kualitas 0,75) → hasil berupa data URL.
@@ -25,3 +28,4 @@ export function compressImage(file, max = 1280, quality = 0.75) {
     img.src = url
   })
 }
+ 
