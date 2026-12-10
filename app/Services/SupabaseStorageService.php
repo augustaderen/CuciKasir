@@ -13,9 +13,14 @@ class SupabaseStorageService
     }
 
     /**
-     * Upload an image file to Supabase Storage public bucket and return its public URL.
+     * Upload an image file to Supabase Storage public bucket
+     * and return its public URL.
      */
-    public static function uploadImage(UploadedFile $file, string $objectPath): string
+    public static function uploadImage(
+        UploadedFile $file,
+        string $objectPath,
+        bool $upsert = true
+    ): string
     {
         $baseUrl = rtrim((string) env('SUPABASE_URL', 'https://ydwpnrbhlycsiubskxdh.supabase.co'), '/');
         $serviceKey = (string) env('SUPABASE_SERVICE_ROLE_KEY', '');
@@ -33,7 +38,7 @@ class SupabaseStorageService
             ->withHeaders([
                 'Authorization' => 'Bearer ' . $serviceKey,
                 'apikey' => $serviceKey,
-                'x-upsert' => 'true',
+                'x-upsert' => $upsert ? 'true' : 'false',
             ])
             ->withBody($binary, $mime)
             ->post("{$baseUrl}/storage/v1/object/{$bucket}/{$cleanPath}");

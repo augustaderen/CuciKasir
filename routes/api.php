@@ -7,7 +7,8 @@ use App\Http\Controllers\QueueController;
 use App\Http\Controllers\CourierController;
 use App\Http\Controllers\AdminController;
 
-// Public Auth Endpoints (dilindungi Rate Limiting: maks 5 percobaan per 1 menit)
+// [Rate Limiting - Backend] Batasi request auth publik maksimal ... kali per ... menit lewat middleware `throttle`.
+// Jika melewati batas, server otomatis menolak dengan HTTP 429 (ditangkap oleh frontend di `admin/auth.jsx`, `Login.jsx`, dan `LoginModal.jsx`).
 Route::prefix('auth')->group(function () {
     Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
     Route::post('cashier-login', [AuthController::class, 'cashierLogin'])->middleware('throttle:5,1');

@@ -50,3 +50,4 @@ export default function DeliveryProofModal({ order, courier, onClose, onSubmit }
     <button className="btn mt-4 w-full !py-3" disabled={!ready || busy} onClick={submit}>{busy ? 'Menyimpan…' : 'Simpan & Verifikasi Bukti'}</button>
   </Modal>
 }
+

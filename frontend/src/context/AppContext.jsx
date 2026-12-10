@@ -8,8 +8,7 @@ import {
   useCallback,
 } from 'react'
 
-import { svc, DEMO } from '../services'
-import { useSessionGuard } from '../utils/security'
+import { svc } from '../services'
 
 // ==========================================
 // CONTEXT
@@ -102,24 +101,17 @@ export function AppProvider({ children }) {
   const login = async (code) => {
     const s = await svc.login(code)
 
+
     setSession(s)
     setLoginOpen(false)
   }
 
-  const logout = useCallback(async () => {
+  const logout = async () => {
     await svc.logout()
 
     setSession(null)
     setOrders([])
-    try { window.history.replaceState(null, '', '/kasir') } catch { /* abaikan */ }
-  }, [])
-
-  // Kunci sesi kasir otomatis saat idle 1 menit atau tombol Back setelah logout
-  useSessionGuard({
-    active: Boolean(session),
-    sessionKey: DEMO ? 'ck_session' : 'ck_kasir_api_session',
-    onExpire: logout,
-  })
+  }
 
   // ==========================================
   // CREATE ORDER
@@ -301,14 +293,39 @@ export function AppProvider({ children }) {
 
     let saved = null
 
-    try {
-      if (proof) {
-        saved = await svc.uploadProof(o.id, proof)
-      }
-    } catch (e) {
-      setError('Gagal mengunggah bukti: ' + e.message)
-      throw e
-    }
+try {
+  // FILE UPLOAD SECURITY - SKD
+
+  // Foto penerima wajib tersedia
+  if (!proof?.photoReceipt) {
+    throw new Error(
+      'Foto bukti penerima wajib diunggah.'
+    )
+  }
+
+  // Foto pembayaran wajib untuk pesanan COD
+  if (
+    o.payment?.status !== 'lunas' &&
+    !proof.photoPayment
+  ) {
+    throw new Error(
+      'Foto bukti pembayaran wajib diunggah untuk pesanan COD.'
+    )
+  }
+
+  // Upload bukti melalui service
+  saved = await svc.uploadProof(o.id, proof)
+
+  if (!saved?.photoReceipt) {
+    throw new Error(
+      'Foto bukti gagal disimpan.'
+    )
+  }
+
+} catch (e) {
+  setError('Gagal mengunggah bukti: ' + e.message)
+  throw e
+}
 
     const now = new Date().toISOString()
 
