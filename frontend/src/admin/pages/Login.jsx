@@ -184,12 +184,13 @@ export default function Login() {
   const captcha = useCaptcha()
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  // [Rate Limiting - Admin] Nyambung ke `utils/security.js` untuk hitung gagal & kunci tombol login admin
   const { locked, secondsLeft, recordFailure, resetAttempts } = useLoginRateLimit('admin')
   if (user) return <Navigate to="/admin" replace />
 
   const submit = async (e) => {
     e.preventDefault()
-    if (locked) return
+    if (locked) return // Tolak submit selama form masih dalam masa kunci sementara
     if (!id.trim() || !pw) return setErr('Isi email/No. WhatsApp dan kata sandi.')
     const msg = captcha.check()
     if (msg) return setErr(msg)
@@ -197,12 +198,13 @@ export default function Login() {
     setErr('')
     try {
       try { await login(id, pw) } catch (z) { captcha.reset(); throw z }
-      resetAttempts()
+      resetAttempts() // Login berhasil -> reset hitungan gagal di `utils/security.js`
       nav('/admin', { replace: true })
     } catch (x) {
+      // Catat percobaan gagal (jika backend balas HTTP 429 dari `routes/api.php`, langsung kunci)
       const res = recordFailure(x.status === 429)
       if (res.locked) {
-        setErr('') // Peringatan otomatis tampil dari state `locked` dan hilang saat 60 detik selesai
+        setErr('') // Peringatan otomatis tampil dari state `locked` dan hilang saat waktu kunci selesai
       } else {
         setErr(`${x.message} (Percobaan ${res.attempts}/${MAX_LOGIN_ATTEMPTS})`)
       }
@@ -230,6 +232,7 @@ export default function Login() {
             <PasswordInput id="adm-pw" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="••••••••" />
           </Field>
           <Captcha c={captcha} />
+          {/* [Rate Limiting] Nonaktifkan tombol & tampilkan hitung mundur saat terkunci */}
           <button type="submit" disabled={busy || locked} className={authButton + ' !mt-[18px] disabled:opacity-60 disabled:cursor-not-allowed'}>
             {locked ? `Diblokir sementara (${secondsLeft} dtk)` : busy ? 'Memproses...' : <>Masuk Sekarang <ArrowRight size={15} /></>}
           </button>

@@ -59,11 +59,12 @@ const apiError = (e) => {
   const r = e.response
   const mk = (msg) => {
     const err = new Error(msg)
-    err.status = r?.status
+    err.status = r?.status // Teruskan status HTTP (misal 429) ke `admin/pages/Login.jsx` untuk pemicu Rate Limiting
     return err
   }
   if (!r) return mk('Tidak dapat terhubung ke server. Coba lagi nanti.')
-  if (r.status === 429) return mk('Terlalu banyak percobaan login. Tunggu 1 menit lalu coba lagi.')
+  // [Rate Limiting] Tangkap respon HTTP 429 dari middleware `throttle` di `routes/api.php`
+  if (r.status === 429) return mk('Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.')
   if (r.status === 401) return mk('Email atau kata sandi salah.')
   if (r.status === 422) return mk(Object.values(r.data?.errors ?? {})[0]?.[0] ?? r.data?.message ?? 'Data belum valid.')
   return mk(r.data?.message ?? 'Terjadi kesalahan pada server.')
