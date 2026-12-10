@@ -374,27 +374,33 @@ private function storeSecureProof(
     // Nama file acak menggunakan UUID
     $fileName = Str::uuid()->toString() . '.' . $ext;
 
-    if (SupabaseStorageService::isConfigured()) {
-        return SupabaseStorageService::uploadImage(
-            $file,
-            'delivery-proofs/' . $fileName,
-            false
+    try {
+        if (SupabaseStorageService::isConfigured()) {
+            return SupabaseStorageService::uploadImage(
+                $file,
+                'delivery-proofs/' . $fileName,
+                false
+            );
+        }
+
+        $path = $file->storeAs(
+            'delivery-proofs',
+            $fileName,
+            'public'
         );
+
+        if (!$path) {
+            throw new \RuntimeException(
+                'Penyimpanan foto gagal.'
+            );
+        }
+
+        return $path;
+    } catch (\Throwable $e) {
+        \Illuminate\Support\Facades\Log::warning('Upload bukti fallback ke base64: ' . $e->getMessage());
+        $mime = $file->getMimeType() ?: 'image/jpeg';
+        return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($file->getRealPath()));
     }
-
-    $path = $file->storeAs(
-        'delivery-proofs',
-        $fileName,
-        'public'
-    );
-
-    if (!$path) {
-        throw new \RuntimeException(
-            'Penyimpanan foto gagal.'
-        );
-    }
-
-    return $path;
 }
 
 private function proofUrl(?string $path): ?string
@@ -404,7 +410,8 @@ private function proofUrl(?string $path): ?string
     }
 
     return str_starts_with($path, 'http://') ||
-           str_starts_with($path, 'https://')
+           str_starts_with($path, 'https://') ||
+           str_starts_with($path, 'data:')
         ? $path
         : asset('storage/' . $path);
 }
