@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 export const MAX_LOGIN_ATTEMPTS = 2 // Batas maksimal gagal login (... kali) sebelum tombol dikunci
-export const LOCK_SECONDS = 10 // Lama kunci sementara (... detik) setelah melewati batas gagal
+export const LOCK_SECONDS = 30 // Lama kunci sementara (... detik) setelah melewati batas gagal
 
 // Key penyimpanan per role di localStorage agar kunci tetap aktif walau halaman di-refresh
 const keyOf = (scope) => `ck_rate_limit_${scope}`
