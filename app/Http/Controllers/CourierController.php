@@ -312,22 +312,27 @@ public function uploadProof(Request $request, $id)
 
     try {
         // Simpan foto penerima
-        $receiptPath = $this->storeSecureProof(
+        $receipt = $this->storeSecureProof(
             $request->file('proof_image')
         );
 
         // Simpan foto pembayaran
-        $paymentPath = $order->payment_proof_path;
+        $paymentStored = $order->payment_proof_path ?? null;
+        $paymentUrl = $this->proofUrl($paymentStored);
 
         if ($request->hasFile('payment_image')) {
-            $paymentPath = $this->storeSecureProof(
+            $payment = $this->storeSecureProof(
                 $request->file('payment_image')
             );
+            $paymentStored = $payment['stored'];
+            $paymentUrl = $payment['url'];
         }
 
-        // Simpan lokasi kedua foto ke database
-        $order->delivery_proof_path = $receiptPath;
-        $order->payment_proof_path = $paymentPath;
+        // Simpan lokasi foto ke database (aman untuk VARCHAR(255) & cek kolom)
+        $order->delivery_proof_path = $receipt['stored'];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'payment_proof_path')) {
+            $order->payment_proof_path = $paymentStored;
+        }
         $order->status = 'diambil';
         $order->payment_status = 'lunas';
         $order->wa_picked_sent_at = Carbon::now();
@@ -342,8 +347,8 @@ public function uploadProof(Request $request, $id)
                 'order_id' => $order->id,
                 'invoice_number' => $order->invoice_number,
                 'status' => $order->status,
-                'delivery_proof_url' => $this->proofUrl($receiptPath),
-                'payment_proof_url' => $this->proofUrl($paymentPath),
+                'delivery_proof_url' => $receipt['url'],
+                'payment_proof_url' => $paymentUrl,
             ],
         ]);
 
@@ -360,7 +365,7 @@ public function uploadProof(Request $request, $id)
 
 private function storeSecureProof(
     \Illuminate\Http\UploadedFile $file
-): string
+): array
 {
     // Ekstensi berdasarkan MIME type server
     $ext = match ($file->getMimeType()) {
@@ -376,11 +381,12 @@ private function storeSecureProof(
 
     try {
         if (SupabaseStorageService::isConfigured()) {
-            return SupabaseStorageService::uploadImage(
+            $url = SupabaseStorageService::uploadImage(
                 $file,
                 'delivery-proofs/' . $fileName,
                 false
             );
+            return ['stored' => $url, 'url' => $url];
         }
 
         $path = $file->storeAs(
@@ -395,11 +401,12 @@ private function storeSecureProof(
             );
         }
 
-        return $path;
+        return ['stored' => $path, 'url' => asset('storage/' . $path)];
     } catch (\Throwable $e) {
         \Illuminate\Support\Facades\Log::warning('Upload bukti fallback ke base64: ' . $e->getMessage());
         $mime = $file->getMimeType() ?: 'image/jpeg';
-        return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($file->getRealPath()));
+        $dataUrl = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($file->getRealPath()));
+        return ['stored' => 'verified:' . $fileName, 'url' => $dataUrl];
     }
 }
 
