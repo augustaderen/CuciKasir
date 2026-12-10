@@ -10,11 +10,11 @@ use App\Http\Controllers\AdminController;
 // [Rate Limiting - Backend] Batasi request auth publik maksimal ... kali per ... menit lewat middleware `throttle`.
 // Jika melewati batas, server otomatis menolak dengan HTTP 429 (ditangkap oleh frontend di `admin/auth.jsx`, `Login.jsx`, dan `LoginModal.jsx`).
 Route::prefix('auth')->group(function () {
-    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
-    Route::post('cashier-login', [AuthController::class, 'cashierLogin'])->middleware('throttle:5,1');
-    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:5,1');
-    Route::post('forgot-password', [AuthController::class, 'sendResetCode'])->middleware('throttle:5,1');
-    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:2,1');
+    Route::post('cashier-login', [AuthController::class, 'cashierLogin'])->middleware('throttle:2,1');
+    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:2,1');
+    Route::post('forgot-password', [AuthController::class, 'sendResetCode'])->middleware('throttle:2,1');
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:2,1');
 });
 
 // Protected Endpoints with JWT Authentication (2-Role: Admin & Kasir)
